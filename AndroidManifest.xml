@@ -11,7 +11,8 @@
 
     <application
         android:allowBackup="false"
-        android:label="Kouamépay"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Formation-Py-Kouame2027"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 

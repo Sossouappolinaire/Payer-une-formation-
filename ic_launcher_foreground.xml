@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- base du chapeau -->
+    <path
+        android:fillColor="#E2F2EB"
+        android:pathData="M38,52L38,64L44,69L54,72L64,69L70,64L70,52L54,60Z" />
+    <!-- plateau -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,30L84,44L54,58L24,44Z" />
+    <!-- gland -->
+    <path
+        android:fillColor="#F3BA2F"
+        android:pathData="M82.5,46L85.5,46L85.5,62L82.5,62Z" />
+    <path
+        android:fillColor="#F3BA2F"
+        android:pathData="M84,60a3,3 0,1 0,0 6a3,3 0,1 0,0 -6z" />
+</vector>
