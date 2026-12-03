@@ -45,3 +45,7 @@ create index if not exists sebpay_transactions_training_idx
 
 create index if not exists sebpay_training_access_user_idx
   on public.sebpay_training_access (user_id, paid);
+
+-- Blocage d'un compte par l'administrateur (l'utilisateur ne peut plus utiliser Kouamépay).
+alter table public.sebpay_users
+  add column if not exists blocked boolean not null default false;

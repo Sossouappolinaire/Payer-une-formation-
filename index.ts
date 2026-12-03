@@ -713,6 +713,28 @@ async function grantTrainingAccess(t: Record<string, any>) {
   }
 }
 
+/** Demande de formation : ligne « paid = false » visible par l'administrateur (ne touche jamais un accès déjà payé). */
+async function recordTrainingRequest(userId: string, trainingId: string) {
+  const { error } = await db.from("sebpay_training_access").upsert(
+    { user_id: userId, training_id: trainingId, paid: false, updated_at: new Date().toISOString() },
+    { onConflict: "user_id,training_id", ignoreDuplicates: true },
+  );
+  if (error) console.error("training request:", error.message);
+}
+
+async function revokeTrainingAccess(userId: string, trainingId: string) {
+  const { error } = await db.from("sebpay_training_access")
+    .update({ paid: false, paid_at: null, updated_at: new Date().toISOString() })
+    .eq("user_id", userId).eq("training_id", trainingId);
+  if (error) return false;
+  if (trainingId === "android_programming") {
+    const { error: profileError } = await db.from("sebpay_users")
+      .update({ formation_paid: false }).eq("user_id", userId);
+    if (profileError) return false;
+  }
+  return true;
+}
+
 
 // ---- Service client : FAQ écrite à l'avance, puis IA gratuite, puis administrateur
 const SUPPORT_TABLE = "sebpay_support";
@@ -862,7 +884,10 @@ async function getUser(req: Request) {
   if (error || !data.user) return null;
   // deno-lint-ignore no-explicit-any
   let prof: any = null;
-  const r1 = await db.from("sebpay_users").select("role,approved").eq("user_id", data.user.id).maybeSingle();
+  const r0 = await db.from("sebpay_users").select("role,approved,blocked").eq("user_id", data.user.id).maybeSingle();
+  const r1 = r0.error
+    ? await db.from("sebpay_users").select("role,approved").eq("user_id", data.user.id).maybeSingle() // colonne « blocked » absente
+    : r0;
   if (!r1.error) {
     prof = r1.data;
   } else {
@@ -874,6 +899,7 @@ async function getUser(req: Request) {
   return {
     id: data.user.id as string, role: prof.role as string, email: (data.user.email ?? "") as string,
     approved: prof.approved === true, // toute inscription doit être validée par l'administrateur
+    blocked: prof.blocked === true,   // compte bloqué par l'administrateur
   };
 }
 
@@ -893,6 +919,10 @@ Deno.serve(async (req) => {
     const user = await getUser(req);
     if (!user) return fail("Compte non autorisé pour cette application.");
     const p = await req.json();
+    if (user.blocked && user.role !== "admin") {
+      if (p.action === "me") return reply({ ok: true, role: user.role, approved: true, blocked: true });
+      return fail("Votre compte est bloqué par l'administrateur.");
+    }
     if (!user.approved) {
       if (p.action === "me") return reply({ ok: true, role: user.role, approved: false });
       return fail("Inscription en attente de validation par l'administrateur.");
@@ -902,7 +932,7 @@ Deno.serve(async (req) => {
 
     switch (p.action) {
       case "me":
-        return reply({ ok: true, role: user.role, approved: true });
+        return reply({ ok: true, role: user.role, approved: true, blocked: false });
 
       case "training_list": {
         const { data: trainings, error } = await db.from("sebpay_training_catalog")
@@ -1009,6 +1039,7 @@ Deno.serve(async (req) => {
           alreadyPaid = access?.paid === true;
         }
         if (!isAdmin && alreadyPaid) return fail("Cette formation est déjà débloquée.");
+        if (!isAdmin) await recordTrainingRequest(user.id, trainingId);
         const rate = await fxRate(String(training.currency), country.currency);
         const amount = Math.max(1, Math.round(Number(training.amount) * rate));
         if (Math.round(Number(p.quoted_amount)) !== amount) {
@@ -1762,9 +1793,14 @@ Deno.serve(async (req) => {
 
       case "users_list": {
         if (!isAdmin) return fail("Réservé à l'administrateur.");
-        const { data } = await db.from("sebpay_users").select("user_id,email,first_name,last_name,role,approved,created_at")
+        // deno-lint-ignore no-explicit-any
+        let ul: any = await db.from("sebpay_users").select("user_id,email,first_name,last_name,role,approved,blocked,created_at")
           .order("approved", { ascending: true }).order("created_at", { ascending: false }).limit(300);
-        return ok(data ?? []);
+        if (ul.error) {
+          ul = await db.from("sebpay_users").select("user_id,email,first_name,last_name,role,approved,created_at")
+            .order("approved", { ascending: true }).order("created_at", { ascending: false }).limit(300);
+        }
+        return ok(ul.data ?? []);
       }
 
       case "users_pending": {
@@ -1794,6 +1830,90 @@ Deno.serve(async (req) => {
         const { data: u } = await db.from("sebpay_users").delete().eq("user_id", target).eq("approved", false)
           .select("user_id").maybeSingle();
         if (!u) return fail("Inscription introuvable ou déjà validée.");
+        return ok({});
+      }
+
+      case "training_request": {
+        const trainingId = String(p.training_id ?? "").trim();
+        if (!trainingId) return fail("Formation manquante.");
+        const { data: t } = await db.from("sebpay_training_catalog").select("id").eq("id", trainingId).maybeSingle();
+        if (!t) return fail("Formation introuvable.");
+        if (!isAdmin) await recordTrainingRequest(user.id, trainingId);
+        return ok({});
+      }
+
+      case "training_requests": {
+        if (!isAdmin) return fail("Réservé à l'administrateur.");
+        const { data: rows, error } = await db.from("sebpay_training_access")
+          .select("user_id,training_id,paid,paid_at,updated_at")
+          .order("updated_at", { ascending: false }).limit(100);
+        if (error) return fail("Mise à jour requise : exécutez migration-formations.sql.");
+        const list = rows ?? [];
+        const ids = [...new Set(list.map((r) => String(r.user_id)))];
+        const { data: people } = ids.length
+          ? await db.from("sebpay_users").select("user_id,email,first_name,last_name,blocked").in("user_id", ids)
+          : { data: [] };
+        const { data: catalog } = await db.from("sebpay_training_catalog").select("id,title");
+        const { data: txs } = ids.length
+          ? await db.from(T).select("created_by,training_id,status,amount,currency,created_at")
+            .eq("purpose", "training").in("created_by", ids).order("created_at", { ascending: false }).limit(300)
+          : { data: [] };
+        const titles = new Map((catalog ?? []).map((c) => [String(c.id), String(c.title)]));
+        // deno-lint-ignore no-explicit-any
+        const byUser = new Map<string, any>((people ?? []).map((u: any) => [String(u.user_id), u]));
+        const out = list.map((r) => {
+          const u = byUser.get(String(r.user_id));
+          const tx = (txs ?? []).find((x) => x.created_by === r.user_id && x.training_id === r.training_id);
+          return {
+            user_id: r.user_id, training_id: r.training_id,
+            title: titles.get(String(r.training_id)) ?? String(r.training_id),
+            email: u?.email ?? "", name: `${u?.first_name ?? ""} ${u?.last_name ?? ""}`.trim(),
+            blocked: u?.blocked === true,
+            paid: r.paid === true, paid_at: r.paid_at ?? null, updated_at: r.updated_at,
+            tx_status: tx?.status ?? null, tx_amount: tx?.amount ?? null, tx_currency: tx?.currency ?? null,
+          };
+        }).sort((a, b) => Number(a.paid) - Number(b.paid) || String(b.updated_at).localeCompare(String(a.updated_at)));
+        return ok(out);
+      }
+
+      case "training_grant": {
+        if (!isAdmin) return fail("Réservé à l'administrateur.");
+        const target = String(p.user_id ?? "");
+        const trainingId = String(p.training_id ?? "").trim();
+        if (!target || !trainingId) return fail("Compte ou formation manquant.");
+        const { data: person } = await db.from("sebpay_users").select("user_id").eq("user_id", target).maybeSingle();
+        if (!person) return fail("Compte introuvable.");
+        const { data: t } = await db.from("sebpay_training_catalog").select("id").eq("id", trainingId).maybeSingle();
+        if (!t) return fail("Formation introuvable.");
+        await grantTrainingAccess({
+          purpose: "training", training_id: trainingId, created_by: target,
+          external_reference: `MANUEL-${Date.now()}`,
+        });
+        const { data: check } = await db.from("sebpay_training_access").select("paid")
+          .eq("user_id", target).eq("training_id", trainingId).maybeSingle();
+        if (check?.paid !== true) return fail("Confirmation impossible, réessayez.");
+        return ok({});
+      }
+
+      case "training_revoke": {
+        if (!isAdmin) return fail("Réservé à l'administrateur.");
+        const target = String(p.user_id ?? "");
+        const trainingId = String(p.training_id ?? "").trim();
+        if (!target || !trainingId) return fail("Compte ou formation manquant.");
+        if (!(await revokeTrainingAccess(target, trainingId))) return fail("Retrait impossible, réessayez.");
+        return ok({});
+      }
+
+      case "user_block": {
+        if (!isAdmin) return fail("Réservé à l'administrateur.");
+        const target = String(p.user_id ?? "");
+        if (!target || target === user.id) return fail("Compte invalide.");
+        const { data: person } = await db.from("sebpay_users").select("role").eq("user_id", target).maybeSingle();
+        if (!person) return fail("Compte introuvable.");
+        if (person.role === "admin") return fail("Un administrateur ne peut pas être bloqué.");
+        // on bloque seulement l'accès à Kouamépay : le compte d'authentification est partagé avec d'autres applications
+        const { error } = await db.from("sebpay_users").update({ blocked: p.blocked !== false }).eq("user_id", target);
+        if (error) return fail("Mise à jour requise : exécutez migration-formations.sql.");
         return ok({});
       }
 

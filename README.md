@@ -68,3 +68,9 @@ Votre part = commission totale − frais réels SebPay (visible par l'admin dans
 - `provider_link` (Wave, Orange…) : l'app ouvre la page de l'opérateur après un encaissement, comme l'exige SebPay.
 - Webhook : répond tout de suite (SebPay exige un 2xx en moins de 10 s) ; le versement automatique continue en arrière-plan.
 - Rappel wallets : `/payouts` débite toujours le wallet de la devise principale du compte ; `/collections` crédite le wallet de la devise du payeur.
+
+## Confirmation manuelle des formations et blocage de compte
+- Quand un utilisateur touche « Payer cette formation » (ou lance le paiement), une demande apparaît pour l'administrateur : onglet **Formation** (barre du bas de l'administrateur), section « Demandes de formation ».
+- L'administrateur voit le compte, la formation et l'état du paiement (reçu / en attente / refusé / aucun), puis touche **Confirmer l'accès** (le cours s'ouvre pour l'utilisateur sans passer par le paiement) ou **Retirer l'accès**.
+- Onglet **Utilisateurs** : bouton **Bloquer ce compte** / **Débloquer ce compte** (un administrateur ne peut pas être bloqué). Un compte bloqué voit « Compte bloqué » et toutes ses actions sont refusées par le serveur. Seul l'accès à Kouamépay est bloqué : le compte d'authentification, partagé avec d'autres applications, n'est pas touché.
+- **À faire** : exécuter `migration-formations.sql` (ajoute la colonne `sebpay_users.blocked`), puis redéployer `index.ts` (fonction `sebpay`).

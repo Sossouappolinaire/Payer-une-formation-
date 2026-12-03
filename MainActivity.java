@@ -516,7 +516,42 @@ public class MainActivity extends Activity {
         root.addView(col, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
+    /** Compte bloqué par l'administrateur. */
+    private void showBlocked() {
+        stopPolling();
+        stopBeat();
+        root.removeAllViews();
+        LinearLayout col = k.vbox();
+        col.setGravity(Gravity.CENTER);
+        col.setPadding(k.dp(28), k.dp(28), k.dp(28), k.dp(28));
+        TextView logo = k.text("S", 32, Color.WHITE, true);
+        logo.setGravity(Gravity.CENTER);
+        logo.setBackground(k.box(Kit.RED, 0, 22));
+        col.addView(logo, k.size(70, 70));
+        TextView t = k.text("Compte bloqué", 22, Kit.TEXT, true);
+        t.setGravity(Gravity.CENTER);
+        col.addView(t, k.top(18));
+        TextView s = k.text("Votre compte " + api.getEmail() + " a été bloqué par l'administrateur. "
+                + "Contactez-le pour retrouver l'accès à Kouamépay.", 14.5f, Kit.MUTED, false);
+        s.setGravity(Gravity.CENTER);
+        col.addView(s, k.top(8));
+        TextView refresh = k.button("Actualiser", Kit.PRIMARY, Color.WHITE);
+        refresh.setOnClickListener(v -> loadProfile());
+        col.addView(refresh, k.top(22));
+        TextView out = k.outlineButton("Quitter", Kit.MUTED);
+        out.setOnClickListener(v -> {
+            api.logout();
+            showLogin();
+        });
+        col.addView(out, k.top(10));
+        root.addView(col, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
     private void showShell() {
+        if (api.isBlocked() && !"admin".equals(role)) {
+            showBlocked();
+            return;
+        }
         if (!api.isApproved()) {
             showPending();
             return;
@@ -581,7 +616,8 @@ public class MainActivity extends Activity {
         navKeys.clear();
         navLabels.clear();
         navIcons.clear();
-        addNav(bar, "home", "Accueil", Kit.IconView.GLOBE);
+        if (admin) addNav(bar, "training", "Formation", Kit.IconView.GLOBE);
+        else addNav(bar, "home", "Accueil", Kit.IconView.GLOBE);
         addNav(bar, "collect", admin ? "Encaisser" : "Encaisser\n+ Décaisser", Kit.IconView.DOWN);
         if (admin) addNav(bar, "payout", "Décaisser", Kit.IconView.UP);
         addNav(bar, "history", "Historique", Kit.IconView.CLOCK);
@@ -589,7 +625,8 @@ public class MainActivity extends Activity {
         if (admin) addNav(bar, "users", "Utilisateurs", Kit.IconView.USERS);
         root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        if (("payout".equals(tab) || "users".equals(tab)) && !admin) tab = "collect";
+        // Au démarrage : l'utilisateur voit les 2 boutons ; l'administrateur arrive directement sur Encaisser.
+        tab = admin ? "collect" : "home";
         startBeat();
         showTab(tab);
         refreshUsersBadge();
@@ -612,6 +649,7 @@ public class MainActivity extends Activity {
     }
 
     private void showTab(String name) {
+        if ("home".equals(name) && "admin".equals(role)) name = "collect";
         tab = name;
         stopPolling();
         for (int i = 0; i < navKeys.size(); i++) {
@@ -714,6 +752,7 @@ public class MainActivity extends Activity {
                         JSONObject training = rows.optJSONObject(i);
                         if (training != null) content.addView(trainingCard(training), k.top(12));
                     }
+                    if ("admin".equals(role)) content.addView(trainingRequestsSection(), k.top(24));
                 });
             } catch (Exception e) {
                 main.post(() -> {
@@ -727,6 +766,107 @@ public class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    /** Administrateur : demandes de formation, confirmation manuelle de l'accès. */
+    private View trainingRequestsSection() {
+        final LinearLayout wrap = k.vbox();
+        wrap.addView(k.sectionLabel("Demandes de formation"));
+        final TextView loading = k.text("Chargement…", 13.5f, Kit.MUTED, false);
+        wrap.addView(loading, k.top(6));
+        io.execute(() -> {
+            try {
+                final JSONArray rows = api.trainingRequests();
+                main.post(() -> {
+                    if (!"training".equals(tab)) return;
+                    wrap.removeView(loading);
+                    if (rows.length() == 0) {
+                        wrap.addView(k.text("Aucune demande pour le moment. Elles apparaissent quand un utilisateur "
+                                + "touche « Payer cette formation ».", 13.5f, Kit.MUTED, false), k.top(6));
+                    }
+                    for (int i = 0; i < rows.length(); i++) {
+                        JSONObject r = rows.optJSONObject(i);
+                        if (r != null) wrap.addView(trainingRequestCard(r), k.top(8));
+                    }
+                });
+            } catch (Exception e) {
+                main.post(() -> {
+                    if (!"training".equals(tab)) return;
+                    loading.setText(errMsg(e));
+                    loading.setTextColor(Kit.RED);
+                });
+            }
+        });
+        return wrap;
+    }
+
+    private View trainingRequestCard(final JSONObject r) {
+        final String userId = str(r, "user_id");
+        final String trainingId = str(r, "training_id");
+        final String email = str(r, "email");
+        final String name = str(r, "name");
+        final boolean paid = r.optBoolean("paid", false);
+        LinearLayout card = k.card();
+        card.setPadding(k.dp(14), k.dp(14), k.dp(14), k.dp(14));
+        LinearLayout top = k.hbox();
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(k.text(name.isEmpty() ? email : name, 15, Kit.TEXT, true), k.weight(1));
+        top.addView(paid ? k.pill("✓ Accès confirmé", Kit.PRIMARY, Kit.PRIMARY_SOFT)
+                : k.pill("À confirmer", Kit.AMBER, Kit.AMBER_SOFT), k.wrap());
+        card.addView(top);
+        String txLine;
+        String tx = str(r, "tx_status");
+        if ("approved".equals(tx)) txLine = "Paiement reçu";
+        else if ("pending".equals(tx)) txLine = "Paiement en attente";
+        else if ("rejected".equals(tx)) txLine = "Paiement refusé";
+        else txLine = "Aucun paiement lancé";
+        if (!str(r, "tx_amount").isEmpty()) txLine += " · " + str(r, "tx_amount") + " " + str(r, "tx_currency");
+        card.addView(k.text(email + "\n" + str(r, "title") + "\n" + txLine + "\nDemande du " + when(str(r, "updated_at")),
+                12.5f, Kit.MUTED, false), k.top(4));
+        if (r.optBoolean("blocked", false)) {
+            card.addView(k.text("Ce compte est bloqué.", 12.5f, Kit.RED, true), k.top(4));
+        }
+        if (paid) {
+            TextView revoke = k.outlineButton("Retirer l'accès", Kit.RED);
+            revoke.setOnClickListener(v -> confirmSheet("Retirer l'accès ?",
+                    email + " ne pourra plus ouvrir « " + str(r, "title") + " ».", "Retirer", Kit.RED, () -> {
+                        io.execute(() -> {
+                            try {
+                                api.trainingRevoke(userId, trainingId);
+                                main.post(() -> {
+                                    toast("Accès retiré.");
+                                    if ("training".equals(tab)) showTab("training");
+                                });
+                            } catch (Exception e) {
+                                main.post(() -> handleError(e, null));
+                            }
+                        });
+                    }));
+            card.addView(revoke, k.top(12));
+        } else {
+            final TextView grant = k.button("Confirmer l'accès", Kit.PRIMARY, Color.WHITE);
+            grant.setOnClickListener(v -> confirmSheet("Confirmer l'accès ?",
+                    "« " + str(r, "title") + " » sera débloquée pour " + email + " sans passer par le paiement.",
+                    "Confirmer", Kit.PRIMARY, () -> {
+                        k.busy(grant, true);
+                        io.execute(() -> {
+                            try {
+                                api.trainingGrant(userId, trainingId);
+                                main.post(() -> {
+                                    toast("Accès confirmé.");
+                                    if ("training".equals(tab)) showTab("training");
+                                });
+                            } catch (Exception e) {
+                                main.post(() -> {
+                                    k.busy(grant, false);
+                                    handleError(e, null);
+                                });
+                            }
+                        });
+                    }));
+            card.addView(grant, k.top(12));
+        }
+        return card;
     }
 
     private View trainingCard(final JSONObject training) {
@@ -791,7 +931,17 @@ public class MainActivity extends Activity {
             card.addView(open, k.top(10));
         } else if (training.optDouble("amount") > 0 && training.optBoolean("enabled", true)) {
             TextView pay = k.button("Payer cette formation", Kit.RED, Color.WHITE);
-            pay.setOnClickListener(v -> showTrainingPayment(training));
+            final String requestedId = str(training, "id");
+            pay.setOnClickListener(v -> {
+                io.execute(() -> {
+                    try {
+                        api.trainingRequest(requestedId);
+                    } catch (Exception ignored) {
+                        // la demande sera aussi enregistrée au lancement du paiement
+                    }
+                });
+                showTrainingPayment(training);
+            });
             card.addView(pay, k.top(12));
         } else {
             card.addView(k.text("Le tarif n'est pas encore disponible.", 13, Kit.MUTED, false), k.top(8));
@@ -3090,6 +3240,49 @@ public class MainActivity extends Activity {
         top.addView(admin ? k.pill("Administrateur", Kit.PRIMARY, Kit.PRIMARY_SOFT) : k.pill("Agent", Kit.MUTED, Kit.BG), k.wrap());
         card.addView(top);
         card.addView(k.text(str(u, "email") + "\nInscrit le " + when(str(u, "created_at")), 12.5f, Kit.MUTED, false), k.top(4));
+        if (admin) return card;
+        final String id = str(u, "user_id");
+        final boolean blocked = u.optBoolean("blocked", false);
+        if (blocked) {
+            card.addView(k.text("Compte bloqué", 12.5f, Kit.RED, true), k.top(4));
+            final TextView unblock = k.outlineButton("Débloquer ce compte", Kit.PRIMARY);
+            unblock.setOnClickListener(v -> {
+                k.busy(unblock, true);
+                io.execute(() -> {
+                    try {
+                        api.userBlock(id, false);
+                        main.post(() -> {
+                            toast("Compte débloqué.");
+                            if ("users".equals(tab)) showTab("users");
+                        });
+                    } catch (Exception e) {
+                        main.post(() -> {
+                            k.busy(unblock, false);
+                            handleError(e, null);
+                        });
+                    }
+                });
+            });
+            card.addView(unblock, k.top(10));
+        } else {
+            TextView block = k.outlineButton("Bloquer ce compte", Kit.RED);
+            block.setOnClickListener(v -> confirmSheet("Bloquer ce compte ?",
+                    str(u, "email") + " ne pourra plus utiliser Kouamépay (paiements, formations, service client) "
+                            + "jusqu'à ce que vous le débloquiez.", "Bloquer", Kit.RED, () -> {
+                        io.execute(() -> {
+                            try {
+                                api.userBlock(id, true);
+                                main.post(() -> {
+                                    toast("Compte bloqué.");
+                                    if ("users".equals(tab)) showTab("users");
+                                });
+                            } catch (Exception e) {
+                                main.post(() -> handleError(e, null));
+                            }
+                        });
+                    }));
+            card.addView(block, k.top(10));
+        }
         return card;
     }
 

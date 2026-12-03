@@ -161,11 +161,22 @@ class Api {
     }
 
     private boolean approved = true;
+    private boolean blocked = false;
 
     String me() throws Exception {
         JSONObject j = call(new JSONObject().put("action", "me"));
         approved = j.optBoolean("approved", true);
+        blocked = j.optBoolean("blocked", false);
         return j.optString("role", "agent");
+    }
+
+    /** true : compte bloqué par l'administrateur. */
+    boolean isBlocked() {
+        return blocked;
+    }
+
+    void userBlock(String userId, boolean block) throws Exception {
+        call(new JSONObject().put("action", "user_block").put("user_id", userId).put("blocked", block));
     }
 
     /** false : inscription pas encore validée par l'administrateur. */
@@ -373,6 +384,27 @@ class Api {
         JSONObject data = call(new JSONObject().put("action", "training_access")
                 .put("training_id", trainingId)).optJSONObject("data");
         return data != null && data.optBoolean("paid", false);
+    }
+
+    /** L'utilisateur touche « Payer cette formation » : l'administrateur voit la demande. */
+    void trainingRequest(String trainingId) throws Exception {
+        call(new JSONObject().put("action", "training_request").put("training_id", trainingId));
+    }
+
+    /** Administrateur : demandes de formation et accès confirmés. */
+    JSONArray trainingRequests() throws Exception {
+        JSONArray a = call(new JSONObject().put("action", "training_requests")).optJSONArray("data");
+        return a != null ? a : new JSONArray();
+    }
+
+    /** Administrateur : confirme l'accès à la main. */
+    void trainingGrant(String userId, String trainingId) throws Exception {
+        call(new JSONObject().put("action", "training_grant").put("user_id", userId).put("training_id", trainingId));
+    }
+
+    /** Administrateur : retire l'accès. */
+    void trainingRevoke(String userId, String trainingId) throws Exception {
+        call(new JSONObject().put("action", "training_revoke").put("user_id", userId).put("training_id", trainingId));
     }
 
     JSONObject setTrainingPrice(String trainingId, double amount, String currency) throws Exception {
