@@ -2651,7 +2651,7 @@ public class MainActivity extends Activity {
                                             k.busy(go, false);
                                             if (access) {
                                                 status.ok("Paiement confirmé : la formation est débloquée.");
-                                                startActivity(new Intent(this, FormationActivity.class));
+                                                startActivity(new Intent(MainActivity.this, FormationActivity.class));
                                             } else {
                                                 status.warn("Paiement confirmé, mais l'accès n'est pas encore synchronisé. Actualisez les formations sans repayer.");
                                             }
