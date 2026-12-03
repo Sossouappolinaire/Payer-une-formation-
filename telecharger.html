@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Télécharger Kouamépay</title>
+<style>
+  :root { --fond:#f2f5f3; --carte:#fff; --texte:#14201b; --doux:#6b7a74; --vert:#0b6b4f; --bord:#dce4e0; --alerte:#fdf1d6; --alerte-texte:#6b4500; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fond:#0f1713; --carte:#18231e; --texte:#eaf2ee; --doux:#9db0a8; --vert:#2fae85; --bord:#2a3a33; --alerte:#3a2f10; --alerte-texte:#f3d894; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px;
+         background:var(--fond); color:var(--texte); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { width:100%; max-width:440px; background:var(--carte); border:1px solid var(--bord); border-radius:20px; padding:28px 22px; text-align:center; }
+  .logo { font-size:52px; line-height:1; }
+  h1 { font-size:24px; margin:12px 0 6px; }
+  p { color:var(--doux); line-height:1.5; margin:6px 0; }
+  .bouton { display:block; margin:22px 0 8px; padding:18px 16px; border-radius:16px; background:var(--vert); color:#fff;
+            font-size:19px; font-weight:700; text-decoration:none; }
+  .bouton:active { opacity:.85; }
+  #info { font-size:13px; min-height:18px; }
+  ol { text-align:left; color:var(--texte); line-height:1.6; padding-left:22px; margin:10px 0 0; }
+  h2 { font-size:16px; text-align:left; margin:24px 0 0; }
+  .alerte { text-align:left; background:var(--alerte); color:var(--alerte-texte); border-radius:12px; padding:12px 14px; font-size:14px; line-height:1.5; margin-top:18px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">📲</div>
+  <h1>Kouamépay</h1>
+  <p>Téléchargez l'application Android.</p>
+
+  <a id="lien" class="bouton" href="#" download="Kouamepay.apk">⬇️ Télécharger l'application</a>
+  <p id="info"></p>
+
+  <h2>Pour l'installer</h2>
+  <ol>
+    <li>Touchez le bouton ci-dessus et attendez la fin du téléchargement.</li>
+    <li>Ouvrez le fichier <b>Kouamepay.apk</b> depuis les notifications ou le dossier Téléchargements.</li>
+    <li>Si Android le demande, autorisez l'installation depuis ce navigateur, puis revenez et touchez « Installer ».</li>
+  </ol>
+
+  <div class="alerte">
+    Android peut afficher « ce type de fichier peut être dangereux » ou un message de Play Protect. C'est normal : l'application est installée hors du Play Store. Touchez « Télécharger quand même » ou « Installer quand même ».
+  </div>
+</main>
+
+<script>
+  // Dépôt GitHub qui contient l'application. Si la page est hébergée sur GitHub Pages
+  // (proprietaire.github.io/depot/...), il est déduit automatiquement de l'adresse.
+  var DEPOT_PAR_DEFAUT = "Sossouappolinaire/Js";   // à changer si l'appli est dans un autre dépôt
+  var depot = DEPOT_PAR_DEFAUT;
+  var h = location.hostname, seg = location.pathname.split("/").filter(Boolean);
+  if (/\.github\.io$/.test(h) && seg.length > 0 && seg[0].indexOf(".") === -1) {
+    depot = h.replace(".github.io", "") + "/" + seg[0];
+  }
+
+  var lien = document.getElementById("lien");
+  lien.href = "https://github.com/" + depot + "/releases/download/apk/Kouamepay.apk";
+
+  // Affiche la date et la taille de la dernière version (facultatif : sans effet si GitHub ne répond pas).
+  fetch("https://api.github.com/repos/" + depot + "/releases/tags/apk")
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (!d || !d.assets || !d.assets.length) return;
+      var a = d.assets[0];
+      var date = new Date(d.published_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+      var mo = (a.size / 1048576).toFixed(1).replace(".", ",");
+      document.getElementById("info").textContent = "Dernière version du " + date + " · " + mo + " Mo";
+    })
+    .catch(function () {});
+</script>
+</body>
+</html>
