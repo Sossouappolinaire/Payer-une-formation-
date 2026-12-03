@@ -7,6 +7,10 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+# Nécessaire pour publier l'APK dans « Releases »
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -32,6 +36,14 @@ jobs:
           cp ./*.java app/src/main/java/bj/sebpay/app/
           cp AndroidManifest.xml app/src/main/AndroidManifest.xml
           cp app.gradle app/build.gradle
+          # Icône de l'application (fichiers à la racine du dépôt, rangés ici dans res/)
+          mkdir -p app/src/main/res/drawable app/src/main/res/mipmap-anydpi-v26
+          cp ic_launcher_background.xml ic_launcher_foreground.xml app/src/main/res/drawable/
+          cp ic_launcher_adaptive.xml app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            mkdir -p app/src/main/res/mipmap-$d
+            cp ic_launcher_$d.png app/src/main/res/mipmap-$d/ic_launcher.png
+          done
 
       - name: Compiler l'APK
         run: gradle assembleDebug --no-daemon --stacktrace
@@ -40,3 +52,17 @@ jobs:
         with:
           name: Kouamepay-APK
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Nommer l'APK
+        run: cp app/build/outputs/apk/debug/*.apk Kouamepay.apk
+
+      # Une seule release « apk », remplacée à chaque compilation : le lien de téléchargement ne change jamais.
+      - name: Publier l'APK dans Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk --yes --cleanup-tag || true
+          gh release create apk Kouamepay.apk \
+            --title "Kouamepay : dernière version" \
+            --notes "Version compilée automatiquement le $(date -u '+%d/%m/%Y à %H:%M') UTC (commit ${GITHUB_SHA::7})." \
+            --latest
