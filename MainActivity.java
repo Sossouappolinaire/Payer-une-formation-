@@ -871,7 +871,7 @@ public class MainActivity extends Activity {
             selector.addView(countryFlag, new LinearLayout.LayoutParams(k.dp(42), ViewGroup.LayoutParams.WRAP_CONTENT));
             selector.addView(countryName, k.weight(1));
             selector.addView(k.icon(Kit.IconView.CHEVRON, 20, Kit.MUTED), k.size(20, 20));
-            selector.setOnClickListener(v -> pickCountry(country, picked -> selectCountry(picked, flag, countryName)));
+            selector.setOnClickListener(v -> pickCountry(country, picked -> selectCountry(picked, countryFlag, countryName)));
             box.addView(selector, k.top(8));
             box.addView(localPrice, k.top(10));
 
