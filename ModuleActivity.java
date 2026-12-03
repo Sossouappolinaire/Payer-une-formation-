@@ -58,6 +58,21 @@ public class ModuleActivity extends Activity {
         int i = getIntent().getIntExtra("index", 0);
         // 0..14 = les 15 jours, 16 = cours web (l'index 15 est l'examen : il n'a pas de cours)
         if (i < 0 || i >= Modules.NB_TOTAL || i == Modules.EXAMEN) i = 0;
+        if (i == Modules.BONUS) {
+            // « Créer et publier un site web » est une formation payante à part.
+            AccesPayant.verifier(this, AccesPayant.WEB, () -> construire(Modules.BONUS));
+            return;
+        }
+        if (!Modules.debloque(this, i)) {
+            Toast.makeText(this, "Jour verrouillé : réussissez d'abord l'évaluation du jour " + i + ".",
+                    Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        construire(i);
+    }
+
+    private void construire(int i) {
         module = i;
         sections = module < Cours.COURS.length ? Cours.COURS[module] : new String[0][];
 

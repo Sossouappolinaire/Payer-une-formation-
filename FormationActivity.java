@@ -91,22 +91,12 @@ public class FormationActivity extends Activity {
 
         root.addView(Ui.text(this, "Choisissez un cours", 20, Ui.TEXTE, true), marge(0, 6));
         root.addView(Ui.text(this,
-                "Chaque bouton ouvre directement le cours correspondant.",
+                "Un jour se débloque quand l'évaluation du jour précédent est réussie.",
                 14, Ui.GRIS, false), marge(0, 8));
 
         for (int i = 0; i < Modules.TITRES.length; i++) {
             ajouterBoutonCours(root, i);
         }
-
-        root.addView(Ui.text(this, "Web, Telegram et paiements", 20, Ui.TEXTE, true), marge(12, 4));
-        root.addView(Ui.button(this, "🌐  Créer et publier un site web", Ui.VERT_FONCE,
-                v -> ouvrirModule(Modules.BONUS)), marge(0, 4));
-        root.addView(Ui.button(this, "🤖  Déployer un site ou un bot Telegram", Ui.OLIVE,
-                v -> ouvrirCoursAvance(0)), marge(0, 4));
-        root.addView(Ui.button(this, "🔗  Créer un lien de paiement", Ui.ORANGE,
-                v -> ouvrirCoursAvance(1)), marge(0, 4));
-        root.addView(Ui.button(this, "💳  Intégrer un paiement par API", Ui.VERT,
-                v -> ouvrirCoursAvance(2)), marge(0, 4));
 
         root.addView(Ui.text(this, "Évaluations", 20, Ui.TEXTE, true), marge(12, 4));
         root.addView(Ui.button(this, "🎓  Examen final", Ui.VERT_FONCE,
@@ -117,9 +107,13 @@ public class FormationActivity extends Activity {
 
     private void ajouterBoutonCours(LinearLayout root, final int index) {
         Button bouton = new Button(this);
-        String etat = Modules.estFini(this, index) ? "✓ Terminé" : "Ouvrir le cours";
-        bouton.setText(Modules.ICONES[index] + "  Cours " + (index + 1) + " · "
+        boolean ouvert = Modules.debloque(this, index);
+        String etat = Modules.estFini(this, index) ? "✓ Terminé"
+                : ouvert ? "Ouvrir le cours"
+                : "🔒 Verrouillé : réussissez l'évaluation du jour " + index;
+        bouton.setText((ouvert ? Modules.ICONES[index] : "🔒") + "  Cours " + (index + 1) + " · "
                 + Modules.TITRES[index] + "\n" + etat);
+        bouton.setAlpha(ouvert ? 1f : 0.6f);
         bouton.setAllCaps(false);
         bouton.setSingleLine(false);
         bouton.setMaxLines(3);
@@ -135,8 +129,10 @@ public class FormationActivity extends Activity {
     }
 
     private void ouvrirModule(int module) {
-        if (module == Modules.EXAMEN && !Modules.debloque(this, module)) {
-            String message = "Terminez les cours et réussissez l'évaluation du dernier jour pour ouvrir l'examen.";
+        if (!Modules.debloque(this, module)) {
+            String message = module == Modules.EXAMEN
+                    ? "Terminez les cours et réussissez l'évaluation du dernier jour pour ouvrir l'examen."
+                    : "Jour verrouillé : réussissez d'abord l'évaluation du jour " + module + ".";
             Toast.makeText(this, message, Toast.LENGTH_LONG).show();
             return;
         }
@@ -144,12 +140,6 @@ public class FormationActivity extends Activity {
         Intent it = new Intent(this,
                 module == Modules.EXAMEN ? EvaluationActivity.class : ModuleActivity.class);
         it.putExtra("index", module);
-        startActivity(it);
-    }
-
-    private void ouvrirCoursAvance(int index) {
-        Intent it = new Intent(this, CoursAvanceActivity.class);
-        it.putExtra("index", index);
         startActivity(it);
     }
 

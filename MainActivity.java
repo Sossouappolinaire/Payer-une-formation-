@@ -90,6 +90,11 @@ public class MainActivity extends Activity {
 
     private String role = "agent";
     private String tab = "home";
+    // Utilisateur (non admin) : la barre du bas n'apparaît qu'après avoir choisi « Transferts / encaissements ».
+    private LinearLayout navBar;
+    private View navLine;
+    private TextView backHome;
+    private boolean transferMode = false;
     private Runnable poller;
     private int pollCount;
 
@@ -596,6 +601,14 @@ public class MainActivity extends Activity {
         head.addView(who, wp);
         root.addView(head, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // bouton de retour à l'accueil (utilisateur sans barre du bas)
+        backHome = k.outlineButton("←  Retour à l'accueil", Kit.PRIMARY);
+        backHome.setOnClickListener(v -> showTab("home"));
+        LinearLayout.LayoutParams bhp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bhp.setMargins(k.dp(16), k.dp(12), k.dp(16), 0);
+        root.addView(backHome, bhp);
+        backHome.setVisibility(View.GONE);
+
         // contenu
         ScrollView sv = new ScrollView(this);
         scroll = sv;
@@ -611,6 +624,9 @@ public class MainActivity extends Activity {
         line.setBackgroundColor(Kit.BORDER);
         root.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, k.dp(1))));
         LinearLayout bar = k.hbox();
+        navBar = bar;
+        navLine = line;
+        transferMode = false;
         bar.setBackgroundColor(Kit.SURFACE);
         bar.setPadding(k.dp(8), k.dp(6), k.dp(8), k.dp(6));
         navKeys.clear();
@@ -651,6 +667,12 @@ public class MainActivity extends Activity {
     private void showTab(String name) {
         if ("home".equals(name) && "admin".equals(role)) name = "collect";
         tab = name;
+        if (!"admin".equals(role)) {
+            if ("collect".equals(name) || "history".equals(name)) transferMode = true;
+            else if ("home".equals(name) || "training".equals(name) || "training_payment".equals(name)) transferMode = false;
+            // « support » garde le mode courant : depuis l'accueil, pas de barre ; depuis les transferts, la barre reste.
+        }
+        updateNavVisibility();
         stopPolling();
         for (int i = 0; i < navKeys.size(); i++) {
             boolean on = navKeys.get(i).equals(name);
@@ -710,20 +732,37 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Admin : barre toujours visible. Utilisateur : barre seulement dans la partie transferts / encaissements. */
+    private void updateNavVisibility() {
+        if (navBar == null) return;
+        final boolean admin = "admin".equals(role);
+        final boolean showBar = admin || transferMode;
+        navBar.setVisibility(showBar ? View.VISIBLE : View.GONE);
+        if (navLine != null) navLine.setVisibility(showBar ? View.VISIBLE : View.GONE);
+        if (backHome != null) {
+            backHome.setVisibility(!showBar && !"home".equals(tab) && !"training_payment".equals(tab) ? View.VISIBLE : View.GONE);
+        }
+    }
+
     private void showHome() {
-        content.addView(supportCard(), k.top(0));
         LinearLayout card = k.card();
-        card.setPadding(k.dp(20), k.dp(20), k.dp(20), k.dp(20));
-        card.addView(k.text("Que souhaitez-vous faire ?", 20, Kit.TEXT, true));
+        card.setPadding(k.dp(20), k.dp(24), k.dp(20), k.dp(24));
+        card.addView(k.text("Que souhaitez-vous faire ?", 24, Kit.TEXT, true));
         card.addView(k.text("Votre inscription est validée. Utilisez le même compte pour payer vos formations et gérer vos transferts.",
-                14, Kit.MUTED, false), k.top(6));
+                15, Kit.MUTED, false), k.top(8));
         TextView training = k.button("🎓  Payer une formation", Kit.RED, Color.WHITE);
+        training.setTextSize(20);
+        training.setPadding(k.dp(16), k.dp(26), k.dp(16), k.dp(26));
         training.setOnClickListener(v -> showTab("training"));
-        card.addView(training, k.top(18));
+        card.addView(training, k.top(20));
         TextView transfers = k.button("💸  Transferts / encaissements", Kit.PRIMARY, Color.WHITE);
+        transfers.setTextSize(20);
+        transfers.setPadding(k.dp(16), k.dp(26), k.dp(16), k.dp(26));
         transfers.setOnClickListener(v -> showTab("collect"));
-        card.addView(transfers, k.top(10));
-        content.addView(card, k.top(14));
+        card.addView(transfers, k.top(14));
+        content.addView(card, k.top(0));
+        // Service client : bien visible, juste sous les deux boutons
+        content.addView(supportCard(true), k.top(14));
     }
 
     private String formatTrainingPrice(double amount, String currency) {
@@ -742,17 +781,32 @@ public class MainActivity extends Activity {
                 main.post(() -> {
                     if (!"training".equals(tab)) return;
                     content.removeAllViews();
-                    content.addView(k.text("Formation Android", 21, Kit.TEXT, true));
+                    content.addView(k.text("Formations", 21, Kit.TEXT, true));
                     content.addView(k.text("Les tarifs viennent de Supabase. Le paiement est confirmé par SebPay avant l'ouverture du cours.",
                             13.5f, Kit.MUTED, false), k.top(5));
                     if (rows.length() == 0) {
                         content.addView(k.text("Aucune formation n'est configurée.", 14, Kit.MUTED, false), k.top(18));
                     }
+                    final boolean admin = "admin".equals(role);
                     for (int i = 0; i < rows.length(); i++) {
                         JSONObject training = rows.optJSONObject(i);
-                        if (training != null) content.addView(trainingCard(training), k.top(12));
+                        if (training != null && isMainTraining(training)) content.addView(trainingCard(training), k.top(12));
                     }
-                    if ("admin".equals(role)) content.addView(trainingRequestsSection(), k.top(24));
+                    boolean titreAutres = false;
+                    for (int i = 0; i < rows.length(); i++) {
+                        JSONObject training = rows.optJSONObject(i);
+                        if (training == null || isMainTraining(training)) continue;
+                        if (!titreAutres) {
+                            titreAutres = true;
+                            content.addView(k.text("Web, Telegram et paiements", 19, Kit.TEXT, true), k.top(24));
+                            content.addView(k.text(admin
+                                            ? "Chaque cours se vend séparément. Fixez le prix de chacun ci-dessous."
+                                            : "Chaque cours se paie séparément et s'ouvre dès que le paiement est confirmé.",
+                                    13.5f, Kit.MUTED, false), k.top(4));
+                        }
+                        content.addView(admin ? trainingCard(training) : trainingRow(training), k.top(10));
+                    }
+                    if (admin) content.addView(trainingRequestsSection(), k.top(24));
                 });
             } catch (Exception e) {
                 main.post(() -> {
@@ -869,12 +923,98 @@ public class MainActivity extends Activity {
         return card;
     }
 
+    /** Formation principale : tout le programme Android sur 15 jours. */
+    private static boolean isMainTraining(JSONObject training) {
+        return ANDROID_TRAINING_ID.equals(training.optString("id", ""));
+    }
+
+    private static String trainingIcon(String id) {
+        switch (id) {
+            case "web_publish": return "🌐";
+            case "deploy_telegram": return "🤖";
+            case "payment_link": return "🔗";
+            case "payment_api": return "💳";
+            default: return "🎓";
+        }
+    }
+
+    private static int trainingColor(String id) {
+        switch (id) {
+            case "web_publish": return 0xFF2E6E4E;
+            case "deploy_telegram": return 0xFF9AA63A;
+            case "payment_link": return 0xFFE8742A;
+            case "payment_api": return 0xFF3B9B5F;
+            default: return Kit.PRIMARY;
+        }
+    }
+
+    private static String trainingTitle(JSONObject training) {
+        String id = training.optString("id", "");
+        String title = training.optString("title", "");
+        if (ANDROID_TRAINING_ID.equals(id) || title.isEmpty()) {
+            return ANDROID_TRAINING_ID.equals(id) || id.isEmpty() ? "Programmation Android" : id;
+        }
+        return title;
+    }
+
+    private static String trainingLabel(String id) {
+        switch (id) {
+            case "web_publish": return "Créer et publier un site web";
+            case "deploy_telegram": return "Déployer un site ou un bot Telegram";
+            case "payment_link": return "Créer un lien de paiement";
+            case "payment_api": return "Intégrer un paiement par API";
+            default: return "Programmation Android";
+        }
+    }
+
+    /**
+     * Cours payant à part (Web, Telegram, paiements) : une ligne colorée, cliquable, avec son prix.
+     * Payé : ouvre le cours. Non payé : ouvre le paiement. Le prix est fixé par l'administrateur.
+     */
+    private View trainingRow(final JSONObject training) {
+        final String id = str(training, "id");
+        final boolean paid = training.optBoolean("paid", false);
+        final boolean payable = training.optDouble("amount") > 0 && training.optBoolean("enabled", true);
+        final int color = trainingColor(id);
+
+        LinearLayout row = k.vbox();
+        row.setGravity(Gravity.CENTER);
+        row.setPadding(k.dp(16), k.dp(16), k.dp(16), k.dp(16));
+        row.setBackground(k.box(color, color, 28));
+        TextView t = k.text(trainingIcon(id) + "  " + trainingTitle(training), 16, Color.WHITE, true);
+        t.setGravity(Gravity.CENTER);
+        row.addView(t);
+        String second = paid ? "✓ Payé · Ouvrir le cours"
+                : payable ? formatTrainingPrice(training.optDouble("amount"), str(training, "currency"))
+                : "Tarif bientôt disponible";
+        TextView sub = k.text(second, 14, Color.WHITE, false);
+        sub.setGravity(Gravity.CENTER);
+        row.addView(sub, k.top(4));
+
+        row.setOnClickListener(v -> {
+            if (paid) {
+                openFormation(id);
+            } else if (payable) {
+                io.execute(() -> {
+                    try {
+                        api.trainingRequest(id);
+                    } catch (Exception ignored) {
+                        // la demande sera aussi enregistrée au lancement du paiement
+                    }
+                });
+                showTrainingPayment(training);
+            } else {
+                toast("Le tarif de ce cours n'est pas encore disponible.");
+            }
+        });
+        return row;
+    }
+
     private View trainingCard(final JSONObject training) {
         LinearLayout card = k.card();
         card.setPadding(k.dp(16), k.dp(16), k.dp(16), k.dp(16));
-        String title = str(training, "title");
-        if (title.isEmpty()) title = "Formation Android";
-        card.addView(k.text("🎓  " + title, 17, Kit.TEXT, true));
+        String title = trainingTitle(training);
+        card.addView(k.text(trainingIcon(str(training, "id")) + "  " + title, 17, Kit.TEXT, true));
         TextView price = k.text(formatTrainingPrice(training.optDouble("amount"), str(training, "currency")), 18, Kit.RED, true);
         card.addView(price, k.top(8));
 
@@ -952,21 +1092,45 @@ public class MainActivity extends Activity {
     private void showTrainingPayment(JSONObject training) {
         stopPolling();
         tab = "training_payment";
+        updateNavVisibility();
         headTitle.setText("Paiement de formation");
         headSub.setText("L'accès sera vérifié sur le serveur après le paiement");
         content.removeAllViews();
         TextView back = k.outlineButton("←  Retour aux formations", Kit.MUTED);
         back.setOnClickListener(v -> showTab("training"));
         content.addView(back);
+        LinearLayout resume = k.card();
+        resume.setPadding(k.dp(16), k.dp(16), k.dp(16), k.dp(16));
+        resume.addView(k.text(trainingIcon(str(training, "id")) + "  " + trainingTitle(training), 18, Kit.TEXT, true));
+        resume.addView(k.text(formatTrainingPrice(training.optDouble("amount"), str(training, "currency")),
+                17, Kit.RED, true), k.top(6));
+        content.addView(resume, k.top(12));
         TrainingPaymentForm form = new TrainingPaymentForm(training);
         content.addView(form.build(), k.top(12));
         form.selectInitial();
     }
 
     private void openFormation(String trainingId) {
-        if (!ANDROID_TRAINING_ID.equals(trainingId)) {
-            toast("Cette formation n'est pas installée dans cette version.");
-            return;
+        final Intent target;
+        switch (trainingId) {
+            case ANDROID_TRAINING_ID:
+                target = new Intent(this, FormationActivity.class);
+                break;
+            case "web_publish":
+                target = new Intent(this, ModuleActivity.class).putExtra("index", Modules.BONUS);
+                break;
+            case "deploy_telegram":
+                target = new Intent(this, CoursAvanceActivity.class).putExtra("index", 0);
+                break;
+            case "payment_link":
+                target = new Intent(this, CoursAvanceActivity.class).putExtra("index", 1);
+                break;
+            case "payment_api":
+                target = new Intent(this, CoursAvanceActivity.class).putExtra("index", 2);
+                break;
+            default:
+                toast("Cette formation n'est pas installée dans cette version.");
+                return;
         }
         io.execute(() -> {
             try {
@@ -977,7 +1141,7 @@ public class MainActivity extends Activity {
                         showTrainings();
                         return;
                     }
-                    startActivity(new Intent(this, FormationActivity.class));
+                    startActivity(target);
                 });
             } catch (Exception e) {
                 main.post(() -> toast("Impossible de vérifier l'accès : " + errMsg(e)));
@@ -2930,7 +3094,7 @@ public class MainActivity extends Activity {
             card.addView(top);
 
             StringBuilder sb = new StringBuilder();
-            if (trainingPayment) sb.append("Formation : Programmation Android\n");
+            if (trainingPayment) sb.append("Formation : " + trainingLabel(str(t, "training_id")) + "\n");
             if (!collect && !str(t, "recipient_name").isEmpty()) {
                 sb.append("Bénéficiaire : ").append(str(t, "recipient_name")).append("\n");
             }
@@ -3666,16 +3830,18 @@ public class MainActivity extends Activity {
     }
 
     /** Carte du service client en haut de l'accueil (visible par tous les utilisateurs). */
-    private View supportCard() {
+    private View supportCard() { return supportCard(false); }
+
+    private View supportCard(final boolean big) {
         final boolean admin = "admin".equals(role);
         LinearLayout row = k.hbox();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(k.dp(14), k.dp(12), k.dp(14), k.dp(12));
-        row.setBackground(k.box(Kit.SURFACE, Kit.BORDER, 14));
-        row.addView(k.icon(Kit.IconView.CHAT, 26, Kit.PRIMARY), k.size(26, 26));
+        row.setPadding(k.dp(big ? 20 : 14), k.dp(big ? 22 : 12), k.dp(big ? 20 : 14), k.dp(big ? 22 : 12));
+        row.setBackground(k.box(Kit.SURFACE, big ? Kit.PRIMARY : Kit.BORDER, 14));
+        row.addView(k.icon(Kit.IconView.CHAT, big ? 34 : 26, Kit.PRIMARY), k.size(big ? 34 : 26, big ? 34 : 26));
         LinearLayout mid = k.vbox();
-        mid.addView(k.text("Service client", 15, Kit.TEXT, true));
-        final TextView sub = k.text(admin ? "Messages de vos clients" : "Une question ? Réponse immédiate.", 12.5f, Kit.MUTED, false);
+        mid.addView(k.text("Service client", big ? 20 : 15, Kit.TEXT, true));
+        final TextView sub = k.text(admin ? "Messages de vos clients" : "Une question ? Réponse immédiate.", big ? 15 : 12.5f, Kit.MUTED, false);
         mid.addView(sub);
         LinearLayout.LayoutParams mp = k.weight(1);
         mp.leftMargin = k.dp(12);

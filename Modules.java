@@ -24,6 +24,15 @@ final class Modules {
         return sp(c).getInt("note_" + jour, -1);
     }
 
+    /** Questions posées lors de la dernière tentative validée (indices dans le lot de questions), ou "". */
+    static String derniereSerie(Context c, int jour) {
+        return sp(c).getString("qserie_" + jour, "");
+    }
+
+    static void memoriserSerie(Context c, int jour, String serie) {
+        sp(c).edit().putString("qserie_" + jour, serie).apply();
+    }
+
     static void enregistrerNote(Context c, int jour, int note) {
         if (note > note(c, jour)) sp(c).edit().putInt("note_" + jour, note).apply();
     }

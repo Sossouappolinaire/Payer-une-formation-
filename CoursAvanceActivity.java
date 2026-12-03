@@ -16,12 +16,16 @@ public class CoursAvanceActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        int index = getIntent().getIntExtra("index", -1);
+        final int index = getIntent().getIntExtra("index", -1);
         if (index < 0 || index >= CoursAvances.TITRES.length) {
             finish();
             return;
         }
+        // Formation payante : l'accès est contrôlé côté serveur à chaque ouverture.
+        AccesPayant.verifier(this, CoursAvances.IDS[index], () -> afficher(index));
+    }
 
+    private void afficher(int index) {
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.FOND);
 
@@ -31,7 +35,7 @@ public class CoursAvanceActivity extends Activity {
         root.setPadding(padding, Ui.dp(this, 28), padding, Ui.dp(this, 28));
         scroll.addView(root);
 
-        TextView retour = Ui.text(this, "←  Retour aux cours", 15, Ui.TEXTE, true);
+        TextView retour = Ui.text(this, "←  Retour", 15, Ui.TEXTE, true);
         retour.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 8), Ui.dp(this, 18));
         retour.setOnClickListener(v -> finish());
         root.addView(retour);
@@ -71,7 +75,7 @@ public class CoursAvanceActivity extends Activity {
             root.addView(carte);
         }
 
-        root.addView(Ui.button(this, "Retour au panneau formation", Ui.VERT_FONCE,
+        root.addView(Ui.button(this, "Retour", Ui.VERT_FONCE,
                 v -> finish()));
         setContentView(scroll);
     }

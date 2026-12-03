@@ -11,6 +11,9 @@ final class CoursAvances {
 
     static final String[] ICONES = {"🤖", "🔗", "💳"};
 
+    /** Identifiants des formations payantes (table sebpay_training_catalog). */
+    static final String[] IDS = {"deploy_telegram", "payment_link", "payment_api"};
+
     static final String[] INTRODUCTIONS = {
             "Un site statique et un bot Telegram ne se déploient pas de la même façon : choisissez l'hébergement adapté au type de programme.",
             "Un lien de paiement ouvre la page sécurisée du prestataire. C'est une façon simple de commencer à accepter des paiements sans collecter les données de carte dans votre site.",

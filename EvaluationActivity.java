@@ -12,7 +12,9 @@ import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Évaluation de fin de jour (index 0 à 14), examen final (15) ou quiz du cours web (16).
@@ -22,6 +24,7 @@ public class EvaluationActivity extends Activity {
 
     private int jour;
     private String[][] questions;
+    private int[] serie;            // indices (dans le lot) des questions posées à cette tentative
     private int[][] ordre;          // ordre d'affichage des options de chaque question
     private int[] choix;            // option choisie (position affichée), -1 = aucune
     private boolean valide = false;
@@ -42,11 +45,53 @@ public class EvaluationActivity extends Activity {
             finish();
             return;
         }
-        questions = Evaluations.QUESTIONS[jour];
         nouvelleTentative();
     }
 
+    /**
+     * Choisit les questions de la tentative. La première fois : les questions d'origine.
+     * Ensuite, on pioche d'abord des questions qui n'ont PAS été posées à la tentative précédente,
+     * pour qu'un échec ne se rejoue jamais avec les mêmes questions.
+     */
+    private void choisirQuestions() {
+        String[][] base = Evaluations.QUESTIONS[jour];
+        String[][] alt = jour < EvaluationsAlt.ALT.length ? EvaluationsAlt.ALT[jour] : new String[0][];
+        List<String[]> lot = new ArrayList<>();
+        Collections.addAll(lot, base);
+        Collections.addAll(lot, alt);
+        int n = base.length;
+
+        Set<Integer> precedentes = new HashSet<>();
+        String m = Modules.derniereSerie(this, jour);
+        if (!m.isEmpty()) {
+            for (String part : m.split(",")) {
+                try { precedentes.add(Integer.parseInt(part.trim())); } catch (NumberFormatException ignored) { }
+            }
+        }
+
+        List<Integer> choisies = new ArrayList<>();
+        if (precedentes.isEmpty() || lot.size() <= n) {
+            for (int i = 0; i < n; i++) choisies.add(i);
+        } else {
+            List<Integer> neuves = new ArrayList<>();
+            List<Integer> anciennes = new ArrayList<>();
+            for (int i = 0; i < lot.size(); i++) (precedentes.contains(i) ? anciennes : neuves).add(i);
+            Collections.shuffle(neuves);
+            Collections.shuffle(anciennes);
+            for (int i : neuves) if (choisies.size() < n) choisies.add(i);
+            for (int i : anciennes) if (choisies.size() < n) choisies.add(i);
+            Collections.sort(choisies);
+        }
+        serie = new int[choisies.size()];
+        questions = new String[choisies.size()][];
+        for (int i = 0; i < choisies.size(); i++) {
+            serie[i] = choisies.get(i);
+            questions[i] = lot.get(serie[i]);
+        }
+    }
+
     private void nouvelleTentative() {
+        choisirQuestions();
         valide = false;
         choix = new int[questions.length];
         ordre = new int[questions.length][];
@@ -185,6 +230,9 @@ public class EvaluationActivity extends Activity {
         valide = true;
         int note = Math.round(20f * bonnesReponses() / questions.length);
         Modules.enregistrerNote(this, jour, note);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < serie.length; i++) sb.append(i == 0 ? "" : ",").append(serie[i]);
+        Modules.memoriserSerie(this, jour, sb.toString());
         afficher();
         scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
     }
@@ -202,7 +250,7 @@ public class EvaluationActivity extends Activity {
         if (examen) {
             verdict = passe ? "🎓 Bravo : vous avez réussi l'examen final !"
                     : "Il faut au moins " + seuil + "/20. Revoyez les cours des 15 jours, puis refaites l'examen : "
-                    + "l'examen sera alors validé.";
+                    + "de nouvelles questions vous seront posées.";
         } else if (bonus) {
             verdict = passe ? "🏅 Cours web validé : vous savez publier un site avec GitHub Pages !"
                     : "Cours web pas encore validé (" + seuil + "/20 minimum). Revoyez le cours, puis refaites le quiz.";
@@ -210,7 +258,7 @@ public class EvaluationActivity extends Activity {
             verdict = dernierJour ? "🎉 Moyenne atteinte : l'examen final est débloqué."
                     : "🎉 Moyenne atteinte : le jour " + (jour + 2) + " est débloqué.";
         } else {
-            verdict = "La moyenne est de " + seuil + "/20. Revoyez le cours, puis refaites l'évaluation : "
+            verdict = "La moyenne est de " + seuil + "/20. Revoyez le cours, puis refaites l'évaluation avec de nouvelles questions : "
                     + (dernierJour ? "l'examen final" : "le jour suivant") + " reste verrouillé.";
         }
 
@@ -236,14 +284,6 @@ public class EvaluationActivity extends Activity {
             root.addView(Ui.button(this, "🎓 Passer l'examen final →", Ui.VERT_FONCE, v -> {
                 Intent it = new Intent(this, EvaluationActivity.class);
                 it.putExtra("index", Modules.EXAMEN);
-                startActivity(it);
-                finish();
-            }));
-        }
-        if (passe && examen) {
-            root.addView(Ui.button(this, "🌐 Ouvrir le cours web →", Ui.VERT_FONCE, v -> {
-                Intent it = new Intent(this, ModuleActivity.class);
-                it.putExtra("index", Modules.BONUS);
                 startActivity(it);
                 finish();
             }));
