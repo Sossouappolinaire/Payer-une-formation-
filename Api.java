@@ -69,6 +69,30 @@ class Api {
         return r;
     }
 
+    /** Comme http(), avec un en-tête « Prefer » (PostgREST : insertion « remplace si existe »). */
+    private Res httpPrefer(String method, String url, String body, String bearer, String prefer) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setRequestMethod(method);
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(60000);
+        c.setRequestProperty("apikey", Config.SUPABASE_ANON_KEY);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("Prefer", prefer);
+        if (bearer != null) c.setRequestProperty("Authorization", "Bearer " + bearer);
+        if (body != null) {
+            c.setDoOutput(true);
+            try (OutputStream o = c.getOutputStream()) {
+                o.write(body.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        Res r = new Res();
+        r.code = c.getResponseCode();
+        InputStream in = r.code >= 400 ? c.getErrorStream() : c.getInputStream();
+        r.text = readAll(in);
+        c.disconnect();
+        return r;
+    }
+
     private static String readAll(InputStream in) throws Exception {
         if (in == null) return "";
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -192,6 +216,40 @@ class Api {
     JSONArray usersPending() throws Exception {
         JSONArray a = call(new JSONObject().put("action", "users_pending")).optJSONArray("data");
         return a != null ? a : new JSONArray();
+    }
+
+    // ---------------------------------------------------------------- Photo d'inscription (temporaire)
+
+    /** Identifiant du compte connecté (champ « sub » du jeton). */
+    private String currentUserId() throws Exception {
+        String[] parts = accessToken().split("\\.");
+        if (parts.length < 2) throw new ApiException("Session invalide, reconnectez-vous.");
+        byte[] d = android.util.Base64.decode(parts[1],
+                android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING | android.util.Base64.NO_WRAP);
+        String id = new JSONObject(new String(d, StandardCharsets.UTF_8)).optString("sub");
+        if (id.isEmpty()) throw new ApiException("Session invalide, reconnectez-vous.");
+        return id;
+    }
+
+    /**
+     * Envoie UNE fois la photo (JPEG réduit, en base64) pour que l'administrateur la voie pendant la validation.
+     * La base la supprime toute seule dès que l'inscription est validée ou refusée.
+     */
+    void sendSignupPhoto(String base64Jpeg) throws Exception {
+        JSONObject b = new JSONObject().put("user_id", currentUserId()).put("photo", base64Jpeg);
+        Res r = httpPrefer("POST", Config.SUPABASE_URL + "/rest/v1/sebpay_signup_photos?on_conflict=user_id",
+                b.toString(), accessToken(), "resolution=merge-duplicates,return=minimal");
+        if (r.code >= 400) throw new ApiException("Envoi de la photo impossible (" + r.code + ").");
+    }
+
+    /** Administrateur : photo en attente de validation pour ce compte, ou "" s'il n'y en a pas. */
+    String signupPhoto(String userId) throws Exception {
+        if (!userId.matches("[0-9a-fA-F-]{36}")) return "";
+        Res r = http("GET", Config.SUPABASE_URL + "/rest/v1/sebpay_signup_photos?select=photo&user_id=eq." + userId,
+                null, accessToken());
+        if (r.code >= 400) throw new ApiException("Photo indisponible (" + r.code + ").");
+        JSONArray a = new JSONArray(r.text);
+        return a.length() == 0 ? "" : a.getJSONObject(0).optString("photo", "");
     }
 
     void userApprove(String userId) throws Exception {
@@ -384,6 +442,11 @@ class Api {
         JSONObject data = call(new JSONObject().put("action", "training_access")
                 .put("training_id", trainingId)).optJSONObject("data");
         return data != null && data.optBoolean("paid", false);
+    }
+
+    /** Niveau d'accès (0 à 3) de la formation principale : 3 = tout payé, 1 ou 2 = paiement par tranches en cours. */
+    int trainingLevel() throws Exception {
+        return Tranches.level(trainingCatalog());
     }
 
     /** L'utilisateur touche « Payer cette formation » : l'administrateur voit la demande. */

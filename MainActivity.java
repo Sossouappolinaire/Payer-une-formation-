@@ -10,8 +10,12 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -33,6 +37,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -46,7 +51,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.security.MessageDigest;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -87,6 +96,8 @@ public class MainActivity extends Activity {
     private final List<Kit.IconView> navIcons = new ArrayList<>();
 
     private static final String ANDROID_TRAINING_ID = "android_programming";
+    private static final String APP_NAME = "Formation-Py-Kouame2027";
+
 
     private String role = "agent";
     private String tab = "home";
@@ -294,50 +305,59 @@ public class MainActivity extends Activity {
         root.removeAllViews();
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
+        sv.setBackgroundColor(Neu.BG);
         LinearLayout col = k.vbox();
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(k.dp(16), k.dp(32), k.dp(16), k.dp(28));
 
-        LinearLayout hero = k.vbox();
-        hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        hero.setBackground(k.headerGradient(34));
-        hero.setPadding(k.dp(24), k.dp(56), k.dp(24), k.dp(84));
-        TextView logo = k.text("S", 32, Kit.PRIMARY, true);
-        logo.setGravity(Gravity.CENTER);
-        logo.setBackground(k.box(Color.WHITE, 0, 22));
-        hero.addView(logo, k.size(70, 70));
-        TextView name = k.text("Kouamépay", 30, Color.WHITE, true);
-        name.setGravity(Gravity.CENTER);
-        hero.addView(name, k.top(14));
-        TextView tag = k.text("Encaissez et décaissez en Mobile Money, partout dans le monde.", 14, 0xCCFFFFFF, false);
-        tag.setGravity(Gravity.CENTER);
-        hero.addView(tag, k.top(6));
-        col.addView(hero, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView app = k.text(APP_NAME, 15, Neu.BLEU, true);
+        app.setGravity(Gravity.CENTER);
+        col.addView(app, k.wrap());
 
-        LinearLayout card = k.card();
-        card.setPadding(k.dp(20), k.dp(22), k.dp(20), k.dp(22));
-        LinearLayout.LayoutParams cp = k.top(-48);
-        cp.leftMargin = k.dp(16);
-        cp.rightMargin = k.dp(16);
-        col.addView(card, cp);
+        // grand cercle en relief, comme la maquette
+        final int diam = Math.min(getResources().getDisplayMetrics().widthPixels - k.dp(32), k.dp(380));
+        final int champW = Math.round((diam - 2 * k.dp(19)) * 0.62f);
+        Neu.Box cercle = Neu.carte(this, -1);
+        LinearLayout inner = k.vbox();
+        inner.setGravity(Gravity.CENTER);
+        cercle.addView(inner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(diam, diam);
+        cl.topMargin = k.dp(14);
+        col.addView(cercle, cl);
 
-        card.addView(k.text("Connexion", 22, Kit.TEXT, true));
-        card.addView(k.text("Accédez à votre espace sécurisé.", 14, Kit.MUTED, false), k.top(2));
-        final EditText email = k.field("Adresse email", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        final EditText pass = k.password("Mot de passe");
+        TextView title = k.text("CONNEXION", 24, Neu.TITRE, true);
+        title.setLetterSpacing(0.04f);
+        title.setGravity(Gravity.CENTER);
+        inner.addView(title, k.wrap());
+
+        final EditText email = Neu.saisie(this, "Adresse email", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        final EditText pass = Neu.motDePasse(this, "Mot de passe");
+        LinearLayout.LayoutParams f1 = new LinearLayout.LayoutParams(champW, k.dp(52));
+        f1.topMargin = k.dp(20);
+        inner.addView(Neu.champ(this, email), f1);
+        LinearLayout.LayoutParams f2 = new LinearLayout.LayoutParams(champW, k.dp(52));
+        f2.topMargin = k.dp(8);
+        inner.addView(Neu.champ(this, pass), f2);
+
+        final Neu.Box go = Neu.bouton(this, "Se connecter", Neu.BLEU);
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(champW + k.dp(22), k.dp(68));
+        gp.topMargin = k.dp(12);
+        inner.addView(go, gp);
+
         final StatusBox msg = new StatusBox();
-        final TextView go = k.button("Se connecter", Kit.PRIMARY, Color.WHITE);
-        card.addView(email, k.top(20));
-        card.addView(pass, k.top(10));
-        card.addView(go, k.top(18));
-        card.addView(msg.box, k.top(12));
-        TextView toSignup = k.text("Pas de compte ?  S'inscrire", 15, Kit.PRIMARY, true);
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(diam - k.dp(24), ViewGroup.LayoutParams.WRAP_CONTENT);
+        mp.topMargin = k.dp(10);
+        col.addView(msg.box, mp);
+
+        TextView toSignup = k.text("Pas de compte ?  S'inscrire", 15, Neu.BLEU, true);
         toSignup.setGravity(Gravity.CENTER);
         toSignup.setPadding(k.dp(8), k.dp(14), k.dp(8), k.dp(6));
         toSignup.setOnClickListener(v -> showSignup());
-        card.addView(toSignup, k.top(8));
+        col.addView(toSignup, k.top(6));
 
-        TextView foot = k.text("Connexion chiffrée · Mobile Money · BNB", 12, Kit.MUTED, false);
+        TextView foot = k.text("Connexion chiffrée", 12, Neu.INDICE, false);
         foot.setGravity(Gravity.CENTER);
-        col.addView(foot, k.top(20));
+        col.addView(foot, k.top(10));
 
         sv.addView(col, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -349,7 +369,7 @@ public class MainActivity extends Activity {
                 msg.warn("Renseignez l'email et le mot de passe.");
                 return;
             }
-            k.busy(go, true);
+            Neu.occupe(go, true, "Se connecter", "Connexion…");
             msg.loading("Connexion en cours…");
             io.execute(() -> {
                 try {
@@ -360,7 +380,7 @@ public class MainActivity extends Activity {
                     if (e instanceof Api.ApiException) api.logout();
                     main.post(() -> {
                         msg.err(errMsg(e));
-                        k.busy(go, false);
+                        Neu.occupe(go, false, "Se connecter", "");
                     });
                 }
             });
@@ -369,65 +389,122 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ inscription
 
+    /** Photo de profil choisie à l'inscription (JPEG carré réduit), avant son enregistrement sur le téléphone. */
+    private byte[] signupPhotoJpeg;
+
     private void showSignup() {
         stopPolling();
         root.removeAllViews();
+        signupPhotoJpeg = null;
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
+        sv.setBackgroundColor(Neu.BG);
         LinearLayout col = k.vbox();
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(k.dp(16), k.dp(20), k.dp(16), k.dp(28));
 
-        LinearLayout hero = k.vbox();
-        hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        hero.setBackground(k.headerGradient(34));
-        hero.setPadding(k.dp(24), k.dp(40), k.dp(24), k.dp(84));
-        TextView back = k.text("←  Retour à l'accueil", 14, Color.WHITE, true);
-        back.setPadding(k.dp(14), k.dp(8), k.dp(14), k.dp(8));
-        back.setBackground(k.box(0x33FFFFFF, 0, 16));
+        TextView back = k.text("←  Retour à la connexion", 14, Neu.BLEU, true);
+        back.setPadding(k.dp(8), k.dp(10), k.dp(8), k.dp(10));
         back.setOnClickListener(v -> showLogin());
-        hero.addView(back, k.wrap());
-        TextView name = k.text("Créer un compte", 28, Color.WHITE, true);
-        name.setGravity(Gravity.CENTER);
-        hero.addView(name, k.top(22));
-        TextView tag = k.text("Rejoignez Kouamépay en quelques secondes.", 14, 0xCCFFFFFF, false);
-        tag.setGravity(Gravity.CENTER);
-        hero.addView(tag, k.top(6));
-        col.addView(hero, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams bp = k.wrap();
+        bp.gravity = Gravity.START;
+        col.addView(back, bp);
 
-        LinearLayout card = k.card();
-        card.setPadding(k.dp(20), k.dp(22), k.dp(20), k.dp(22));
-        LinearLayout.LayoutParams cp = k.top(-48);
-        cp.leftMargin = k.dp(16);
-        cp.rightMargin = k.dp(16);
-        col.addView(card, cp);
+        final int largeur = Math.min(getResources().getDisplayMetrics().widthPixels - k.dp(32), k.dp(420));
+        final int champW = largeur - k.dp(2 * 19 + 36);
+        Neu.Box carte = Neu.carte(this, 36);
+        LinearLayout inner = k.vbox();
+        inner.setGravity(Gravity.CENTER_HORIZONTAL);
+        inner.setPadding(0, k.dp(14), 0, k.dp(14));
+        carte.addView(inner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(largeur, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cl.topMargin = k.dp(4);
+        col.addView(carte, cl);
 
-        card.addView(k.text("Inscription", 22, Kit.TEXT, true));
-        final EditText last = k.field("Nom", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS | InputType.TYPE_TEXT_VARIATION_PERSON_NAME);
-        final EditText first = k.field("Prénom", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS | InputType.TYPE_TEXT_VARIATION_PERSON_NAME);
-        final EditText email = k.field("Adresse email", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        final EditText pass = k.password("Mot de passe (6 caractères minimum)");
+        TextView title = k.text("INSCRIPTION", 24, Neu.TITRE, true);
+        title.setLetterSpacing(0.04f);
+        title.setGravity(Gravity.CENTER);
+        inner.addView(title, k.wrap());
+
+        // photo de profil : cercle en creux, on le touche pour choisir l'image
+        final Neu.Box avatarBox = new Neu.Box(this, true, -1, 3, 3);
+        final TextView avatarVide = k.text("📷\nPhoto", 14, Neu.INDICE, true);
+        avatarVide.setGravity(Gravity.CENTER);
+        avatarBox.addView(avatarVide, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        final ImageView avatarImg = new ImageView(this);
+        avatarImg.setVisibility(View.GONE);
+        avatarBox.addView(avatarImg, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        avatarBox.setClickable(true);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(k.dp(120), k.dp(120));
+        ap.topMargin = k.dp(16);
+        inner.addView(avatarBox, ap);
+        TextView avatarNote = k.text("Touchez le cercle pour ajouter votre photo de profil", 12.5f, Neu.INDICE, false);
+        avatarNote.setGravity(Gravity.CENTER);
+        inner.addView(avatarNote, k.top(8));
+
+        final EditText last = Neu.saisie(this, "Nom", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS | InputType.TYPE_TEXT_VARIATION_PERSON_NAME);
+        final EditText first = Neu.saisie(this, "Prénom", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS | InputType.TYPE_TEXT_VARIATION_PERSON_NAME);
+        final EditText email = Neu.saisie(this, "Adresse email", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        final EditText pass = Neu.motDePasse(this, "Mot de passe (6 caractères minimum)");
+        EditText[] champs = {last, first, email, pass};
+        for (int i = 0; i < champs.length; i++) {
+            LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(champW, k.dp(52));
+            fp.topMargin = k.dp(i == 0 ? 16 : 8);
+            inner.addView(Neu.champ(this, champs[i]), fp);
+        }
+
+        final Neu.Box go = Neu.bouton(this, "Créer mon compte", Neu.BLEU);
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(champW + k.dp(22), k.dp(68));
+        gp.topMargin = k.dp(12);
+        inner.addView(go, gp);
+
+        TextView privacy = k.text("Votre photo reste enregistrée sur votre téléphone. Elle est envoyée une seule fois à "
+                + "l'administrateur pour valider votre inscription, puis supprimée du serveur.", 12, Neu.INDICE, false);
+        privacy.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(champW, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pp.topMargin = k.dp(6);
+        inner.addView(privacy, pp);
+
         final StatusBox msg = new StatusBox();
-        final TextView go = k.button("Créer mon compte", Kit.PRIMARY, Color.WHITE);
-        card.addView(last, k.top(18));
-        card.addView(first, k.top(10));
-        card.addView(email, k.top(10));
-        card.addView(pass, k.top(10));
-        card.addView(go, k.top(18));
-        card.addView(msg.box, k.top(12));
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(largeur - k.dp(24), ViewGroup.LayoutParams.WRAP_CONTENT);
+        mp.topMargin = k.dp(12);
+        col.addView(msg.box, mp);
 
-        TextView toLogin = k.text("Déjà un compte ?  Connexion", 15, Kit.PRIMARY, true);
+        TextView toLogin = k.text("Déjà un compte ?  Connexion", 15, Neu.BLEU, true);
         toLogin.setGravity(Gravity.CENTER);
         toLogin.setPadding(k.dp(8), k.dp(14), k.dp(8), k.dp(6));
         toLogin.setOnClickListener(v -> showLogin());
-        card.addView(toLogin, k.top(8));
+        col.addView(toLogin, k.top(6));
 
         sv.addView(col, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        avatarBox.setOnClickListener(v -> pickImage("Choisir votre photo de profil", uri -> io.execute(() -> {
+            try {
+                final byte[] jpg = profilePhotoJpeg(uri);
+                final Bitmap rond = roundBitmap(BitmapFactory.decodeByteArray(jpg, 0, jpg.length), k.dp(216));
+                main.post(() -> {
+                    signupPhotoJpeg = jpg;
+                    avatarImg.setImageBitmap(rond);
+                    avatarImg.setVisibility(View.VISIBLE);
+                    avatarVide.setVisibility(View.GONE);
+                    msg.box.setVisibility(View.GONE);
+                });
+            } catch (Exception e) {
+                main.post(() -> msg.err("Photo illisible : " + errMsg(e)));
+            }
+        })));
 
         go.setOnClickListener(v -> {
             final String ln = last.getText().toString().trim();
             final String fn = first.getText().toString().trim();
             final String em = email.getText().toString().trim();
             final String pw = pass.getText().toString();
+            final byte[] photo = signupPhotoJpeg;
+            if (photo == null) {
+                msg.warn("Ajoutez votre photo de profil : touchez le cercle.");
+                return;
+            }
             if (ln.isEmpty() || fn.isEmpty() || em.isEmpty() || pw.isEmpty()) {
                 msg.warn("Renseignez le nom, le prénom, l'email et le mot de passe.");
                 return;
@@ -440,11 +517,14 @@ public class MainActivity extends Activity {
                 msg.warn("Le mot de passe doit contenir au moins 6 caractères.");
                 return;
             }
-            k.busy(go, true);
+            Neu.occupe(go, true, "Créer mon compte", "Création…");
             msg.loading("Création du compte…");
             io.execute(() -> {
                 try {
                     boolean connected = api.signUp(fn, ln, em, pw);
+                    // la photo reste dans un dossier de l'appli sur le téléphone ; elle part vers l'administrateur
+                    // une seule fois (écran « Inscription en attente »)
+                    savePhotoLocal(em, photo);
                     if (connected) {
                         role = api.me();
                         main.post(this::showShell);
@@ -458,10 +538,119 @@ public class MainActivity extends Activity {
                     if (e instanceof Api.ApiException && api.isLoggedIn()) api.logout();
                     main.post(() -> {
                         msg.err(errMsg(e));
-                        k.busy(go, false);
+                        Neu.occupe(go, false, "Créer mon compte", "");
                     });
                 }
             });
+        });
+    }
+
+    // ------------------------------------------------------------------ photo de profil
+
+    private static String shortHash(String text) {
+        try {
+            byte[] d = MessageDigest.getInstance("SHA-256").digest(text.trim().toLowerCase(Locale.ROOT).getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 8; i++) sb.append(String.format(Locale.ROOT, "%02x", d[i]));
+            return sb.toString();
+        } catch (Exception e) {
+            return Integer.toHexString(text.hashCode());
+        }
+    }
+
+    /** Dossier privé « profils » de l'appli sur le téléphone : la photo n'est jamais copiée dans la galerie. */
+    private File profilePhotoFile(String email) {
+        File dir = new File(getFilesDir(), "profils");
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, "profil_" + shortHash(email) + ".jpg");
+    }
+
+    private void savePhotoLocal(String email, byte[] jpg) {
+        try (FileOutputStream out = new FileOutputStream(profilePhotoFile(email))) {
+            out.write(jpg);
+        } catch (Exception ignored) {
+            // la photo sera simplement absente du téléphone
+        }
+    }
+
+    private static byte[] readFileBytes(File f) throws Exception {
+        try (FileInputStream in = new FileInputStream(f)) {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) bo.write(buf, 0, n);
+            return bo.toByteArray();
+        }
+    }
+
+    /** Image du téléphone -> JPEG carré (recadré au centre) de 480 px au plus, environ 30 à 90 Ko. */
+    private byte[] profilePhotoJpeg(Uri uri) throws Exception {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            BitmapFactory.decodeStream(in, null, o);
+        }
+        int big = Math.max(o.outWidth, o.outHeight);
+        if (big <= 0) throw new Api.ApiException("Image illisible.");
+        int sample = 1;
+        while (big / sample > 1400) sample *= 2;
+        BitmapFactory.Options o2 = new BitmapFactory.Options();
+        o2.inSampleSize = sample;
+        Bitmap bmp;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            bmp = BitmapFactory.decodeStream(in, null, o2);
+        }
+        if (bmp == null) throw new Api.ApiException("Image illisible.");
+        int rot = 0;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            int ori = new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+            rot = ori == ExifInterface.ORIENTATION_ROTATE_90 ? 90 : ori == ExifInterface.ORIENTATION_ROTATE_180 ? 180
+                    : ori == ExifInterface.ORIENTATION_ROTATE_270 ? 270 : 0;
+        } catch (Exception ignored) {
+            // pas d'EXIF : image telle quelle
+        }
+        int side = Math.min(bmp.getWidth(), bmp.getHeight());
+        Matrix m = new Matrix();
+        if (rot != 0) m.postRotate(rot);
+        Bitmap carre = Bitmap.createBitmap(bmp, (bmp.getWidth() - side) / 2, (bmp.getHeight() - side) / 2, side, side, m, true);
+        byte[] dernier = null;
+        for (int taille : new int[]{480, 400, 320, 240}) {
+            Bitmap petit = Bitmap.createScaledBitmap(carre, Math.min(taille, carre.getWidth()), Math.min(taille, carre.getWidth()), true);
+            for (int q : new int[]{80, 65, 50}) {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                petit.compress(Bitmap.CompressFormat.JPEG, q, bo);
+                dernier = bo.toByteArray();
+                if (dernier.length <= 90_000) return dernier;
+            }
+        }
+        return dernier;
+    }
+
+    private static Bitmap roundBitmap(Bitmap src, int size) {
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Bitmap sc = Bitmap.createScaledBitmap(src, size, size, true);
+        p.setShader(new BitmapShader(sc, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        c.drawCircle(size / 2f, size / 2f, size / 2f, p);
+        return out;
+    }
+
+    /** Inscription en attente : envoie la photo (une seule fois) pour que l'administrateur la voie à la validation. */
+    private void envoyerPhotoSiBesoin() {
+        final String email = api.getEmail();
+        if (email.isEmpty()) return;
+        final File f = profilePhotoFile(email);
+        final android.content.SharedPreferences sp = getSharedPreferences("profil", MODE_PRIVATE);
+        final String flag = "envoyee_" + f.getName();
+        if (!f.exists() || sp.getBoolean(flag, false)) return;
+        io.execute(() -> {
+            try {
+                api.sendSignupPhoto(Base64.encodeToString(readFileBytes(f), Base64.NO_WRAP));
+                sp.edit().putBoolean(flag, true).apply();
+            } catch (Exception ignored) {
+                // nouvel essai la prochaine fois que cet écran s'ouvre
+            }
         });
     }
 
@@ -495,6 +684,7 @@ public class MainActivity extends Activity {
         stopPolling();
         stopBeat();
         root.removeAllViews();
+        envoyerPhotoSiBesoin();
         LinearLayout col = k.vbox();
         col.setGravity(Gravity.CENTER);
         col.setPadding(k.dp(28), k.dp(28), k.dp(28), k.dp(28));
@@ -506,7 +696,7 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         col.addView(t, k.top(18));
         TextView s = k.text("Votre compte " + api.getEmail() + " doit être confirmé par l'administrateur. "
-                + "Vous pourrez ensuite utiliser Kouamépay.", 14.5f, Kit.MUTED, false);
+                + "Vous pourrez ensuite utiliser l'application.", 14.5f, Kit.MUTED, false);
         s.setGravity(Gravity.CENTER);
         col.addView(s, k.top(8));
         TextView refresh = k.button("Actualiser", Kit.PRIMARY, Color.WHITE);
@@ -537,7 +727,7 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         col.addView(t, k.top(18));
         TextView s = k.text("Votre compte " + api.getEmail() + " a été bloqué par l'administrateur. "
-                + "Contactez-le pour retrouver l'accès à Kouamépay.", 14.5f, Kit.MUTED, false);
+                + "Contactez-le pour retrouver l'accès à l'application.", 14.5f, Kit.MUTED, false);
         s.setGravity(Gravity.CENTER);
         col.addView(s, k.top(8));
         TextView refresh = k.button("Actualiser", Kit.PRIMARY, Color.WHITE);
@@ -574,10 +764,22 @@ public class MainActivity extends Activity {
         TextView mini = k.text("S", 18, Kit.PRIMARY, true);
         mini.setGravity(Gravity.CENTER);
         mini.setBackground(k.box(Color.WHITE, 0, 12));
-        brand.addView(mini, k.size(36, 36));
+        Bitmap monAvatar = null;
+        File maPhoto = profilePhotoFile(api.getEmail());
+        if (maPhoto.exists()) monAvatar = BitmapFactory.decodeFile(maPhoto.getPath());
+        if (monAvatar != null) {
+            ImageView av = new ImageView(this);
+            av.setImageBitmap(roundBitmap(monAvatar, k.dp(72)));
+            brand.addView(av, k.size(36, 36));
+        } else {
+            brand.addView(mini, k.size(36, 36));
+        }
         LinearLayout.LayoutParams bn = k.weight(1);
         bn.leftMargin = k.dp(10);
-        brand.addView(k.text("Kouamépay", 19, Color.WHITE, true), bn);
+        TextView appName = k.text(APP_NAME, 16, Color.WHITE, true);
+        appName.setSingleLine(true);
+        appName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        brand.addView(appName, bn);
         TextView out = k.text("Quitter", 13, Color.WHITE, true);
         out.setPadding(k.dp(14), k.dp(8), k.dp(14), k.dp(8));
         out.setBackground(k.box(0x33FFFFFF, 0, 16));
@@ -680,7 +882,7 @@ public class MainActivity extends Activity {
             navIcons.get(i).setColor(on ? Kit.PRIMARY : Kit.MUTED);
         }
         if ("home".equals(name)) {
-            headTitle.setText("Bienvenue sur Kouamépay");
+            headTitle.setText("Bienvenue");
             headSub.setText("Vos paiements et vos formations, dans le même compte");
         } else if ("training".equals(name)) {
             headTitle.setText("Payer une formation");
@@ -780,6 +982,7 @@ public class MainActivity extends Activity {
                 JSONArray rows = api.trainingCatalog();
                 main.post(() -> {
                     if (!"training".equals(tab)) return;
+                    trainingRows = rows;
                     content.removeAllViews();
                     content.addView(k.text("Formations", 21, Kit.TEXT, true));
                     content.addView(k.text("Les tarifs viennent de Supabase. Le paiement est confirmé par SebPay avant l'ouverture du cours.",
@@ -795,7 +998,8 @@ public class MainActivity extends Activity {
                     boolean titreAutres = false;
                     for (int i = 0; i < rows.length(); i++) {
                         JSONObject training = rows.optJSONObject(i);
-                        if (training == null || isMainTraining(training)) continue;
+                        if (training == null || isMainTraining(training)
+                                || Tranches.isTrancheId(training.optString("id", ""))) continue; // les tranches ne sont pas des formations à part
                         if (!titreAutres) {
                             titreAutres = true;
                             content.addView(k.text("Web, Telegram et paiements", 19, Kit.TEXT, true), k.top(24));
@@ -1019,7 +1223,9 @@ public class MainActivity extends Activity {
         card.addView(price, k.top(8));
 
         if ("admin".equals(role)) {
-            card.addView(k.text("Prix visible par les utilisateurs. Mettre 0 désactive les paiements.",
+            card.addView(k.text("Prix visible par les utilisateurs. Mettre 0 désactive les paiements."
+                    + (isMainTraining(training)
+                    ? " Les 3 tranches (2/4, la moitié du reste, le reste) se recalculent automatiquement." : ""),
                     12.5f, Kit.MUTED, false), k.top(4));
             EditText amount = k.field("Nouveau prix", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
             amount.setText(training.optDouble("amount") > 0
@@ -1064,29 +1270,114 @@ public class MainActivity extends Activity {
             return card;
         }
 
-        if (training.optBoolean("paid", false)) {
+        final int level = isMainTraining(training) ? Tranches.level(trainingRows) : (training.optBoolean("paid", false) ? 3 : 0);
+        if (level >= Tranches.COUNT) {
             card.addView(k.pill("✓  Formation déjà payée", Kit.PRIMARY, Kit.PRIMARY_SOFT), k.top(8));
             TextView open = k.button("Ouvrir la formation", Kit.PRIMARY, Color.WHITE);
             open.setOnClickListener(v -> openFormation(str(training, "id")));
             card.addView(open, k.top(10));
+        } else if (level > 0) {
+            // paiement par tranches en cours : accès partiel + bouton pour payer la tranche suivante
+            card.addView(k.pill("Tranche " + level + "/3 payée · " + unlockLabel(level) + " débloqués",
+                    Kit.AMBER, Kit.AMBER_SOFT), k.top(8));
+            TextView open = k.button("Ouvrir mes cours", Kit.PRIMARY, Color.WHITE);
+            open.setOnClickListener(v -> openFormation(str(training, "id")));
+            card.addView(open, k.top(10));
+            final JSONObject next = trancheRow(level + 1);
+            if (next != null && next.optDouble("amount") > 0 && next.optBoolean("enabled", true)) {
+                TextView payNext = k.button("Payer la tranche " + (level + 1) + "/3 · "
+                        + formatTrainingPrice(next.optDouble("amount"), str(next, "currency")), Kit.RED, Color.WHITE);
+                payNext.setOnClickListener(v -> recordAndPay(next));
+                card.addView(payNext, k.top(10));
+            } else {
+                card.addView(k.text("Le tarif de la prochaine tranche n'est pas encore disponible.", 13, Kit.MUTED, false), k.top(8));
+            }
         } else if (training.optDouble("amount") > 0 && training.optBoolean("enabled", true)) {
             TextView pay = k.button("Payer cette formation", Kit.RED, Color.WHITE);
-            final String requestedId = str(training, "id");
-            pay.setOnClickListener(v -> {
-                io.execute(() -> {
-                    try {
-                        api.trainingRequest(requestedId);
-                    } catch (Exception ignored) {
-                        // la demande sera aussi enregistrée au lancement du paiement
-                    }
-                });
-                showTrainingPayment(training);
-            });
+            pay.setOnClickListener(v -> startTrainingPurchase(training));
             card.addView(pay, k.top(12));
         } else {
             card.addView(k.text("Le tarif n'est pas encore disponible.", 13, Kit.MUTED, false), k.top(8));
         }
         return card;
+    }
+
+    // ------------------------------------------------------------------ paiement par tranches
+
+    /** Dernière liste du catalogue reçue (formations + lignes de tranches). */
+    private JSONArray trainingRows = new JSONArray();
+
+    /** Ligne du catalogue de la tranche k (1 à 3), ou null si les tranches ne sont pas installées sur le serveur. */
+    private JSONObject trancheRow(int k) {
+        String id = Tranches.idOf(k);
+        for (int i = 0; i < trainingRows.length(); i++) {
+            JSONObject r = trainingRows.optJSONObject(i);
+            if (r != null && id.equals(r.optString("id", ""))) return r;
+        }
+        return null;
+    }
+
+    /** Le choix « complet ou par tranche » n'est proposé que si les 3 tranches existent, ont un prix et sont actives. */
+    private boolean tranchesAvailable() {
+        for (int i = 1; i <= Tranches.COUNT; i++) {
+            JSONObject r = trancheRow(i);
+            if (r == null || !(r.optDouble("amount") > 0) || !r.optBoolean("enabled", true)) return false;
+        }
+        return true;
+    }
+
+    private static String unlockLabel(int level) {
+        return level >= Tranches.COUNT ? "tous les cours" : level == 2 ? "2/3 des cours" : "1/3 des cours";
+    }
+
+    /** Enregistre la demande (visible par l'administrateur) puis ouvre l'écran de paiement. */
+    private void recordAndPay(final JSONObject training) {
+        final String id = str(training, "id");
+        io.execute(() -> {
+            try {
+                api.trainingRequest(id);
+            } catch (Exception ignored) {
+                // la demande sera aussi enregistrée au lancement du paiement
+            }
+        });
+        showTrainingPayment(training);
+    }
+
+    /** Touche « Payer » : formation principale = choix paiement complet / par tranche ; sinon paiement direct. */
+    private void startTrainingPurchase(final JSONObject training) {
+        if (!isMainTraining(training) || !tranchesAvailable()) {
+            recordAndPay(training);
+            return;
+        }
+        final JSONObject t1 = trancheRow(1), t2 = trancheRow(2), t3 = trancheRow(3);
+        final String cur = str(training, "currency");
+        LinearLayout box = k.vbox();
+        box.setPadding(k.dp(20), k.dp(20), k.dp(20), k.dp(20));
+        box.addView(k.text("Comment voulez-vous payer ?", 20, Kit.TEXT, true));
+        box.addView(k.text(trainingTitle(training), 14, Kit.MUTED, false), k.top(4));
+        TextView full = k.button("Payer complet · " + formatTrainingPrice(training.optDouble("amount"), cur),
+                Kit.RED, Color.WHITE);
+        box.addView(full, k.top(16));
+        TextView part = k.outlineButton("Payer par tranche (3 fois)", Kit.PRIMARY);
+        box.addView(part, k.top(10));
+        box.addView(k.text(
+                "Tranche 1 : " + formatTrainingPrice(t1.optDouble("amount"), cur) + " → " + unlockLabel(1)
+                        + "\nTranche 2 : " + formatTrainingPrice(t2.optDouble("amount"), cur) + " → " + unlockLabel(2)
+                        + "\nTranche 3 : " + formatTrainingPrice(t3.optDouble("amount"), cur) + " → " + unlockLabel(3),
+                13.5f, Kit.MUTED, false), k.top(10));
+        TextView cancel = k.outlineButton("Annuler", Kit.MUTED);
+        box.addView(cancel, k.top(14));
+        final Dialog d = sheet(box, 0);
+        full.setOnClickListener(v -> {
+            d.dismiss();
+            recordAndPay(training);
+        });
+        part.setOnClickListener(v -> {
+            d.dismiss();
+            recordAndPay(t1);
+        });
+        cancel.setOnClickListener(v -> d.dismiss());
+        d.show();
     }
 
     private void showTrainingPayment(JSONObject training) {
@@ -1104,44 +1395,57 @@ public class MainActivity extends Activity {
         resume.addView(k.text(trainingIcon(str(training, "id")) + "  " + trainingTitle(training), 18, Kit.TEXT, true));
         resume.addView(k.text(formatTrainingPrice(training.optDouble("amount"), str(training, "currency")),
                 17, Kit.RED, true), k.top(6));
+        final int trancheNo = Tranches.numberOf(str(training, "id"));
+        if (trancheNo > 0) {
+            resume.addView(k.text("Tranche " + trancheNo + " sur 3 · après paiement : " + unlockLabel(trancheNo) + " débloqués",
+                    13.5f, Kit.MUTED, false), k.top(4));
+        }
         content.addView(resume, k.top(12));
         TrainingPaymentForm form = new TrainingPaymentForm(training);
         content.addView(form.build(), k.top(12));
         form.selectInitial();
     }
 
-    private void openFormation(String trainingId) {
-        final Intent target;
-        switch (trainingId) {
+    /** Écran de la formation (pour une tranche : la formation principale). Null si elle n'est pas dans cette version. */
+    private Intent formationIntent(String trainingId) {
+        String id = Tranches.isTrancheId(trainingId) ? ANDROID_TRAINING_ID : trainingId;
+        switch (id) {
             case ANDROID_TRAINING_ID:
-                target = new Intent(this, FormationActivity.class);
-                break;
+                return new Intent(this, FormationActivity.class);
             case "web_publish":
-                target = new Intent(this, ModuleActivity.class).putExtra("index", Modules.BONUS);
-                break;
+                return new Intent(this, ModuleActivity.class).putExtra("index", Modules.BONUS);
             case "deploy_telegram":
-                target = new Intent(this, CoursAvanceActivity.class).putExtra("index", 0);
-                break;
+                return new Intent(this, CoursAvanceActivity.class).putExtra("index", 0);
             case "payment_link":
-                target = new Intent(this, CoursAvanceActivity.class).putExtra("index", 1);
-                break;
+                return new Intent(this, CoursAvanceActivity.class).putExtra("index", 1);
             case "payment_api":
-                target = new Intent(this, CoursAvanceActivity.class).putExtra("index", 2);
-                break;
+                return new Intent(this, CoursAvanceActivity.class).putExtra("index", 2);
             default:
-                toast("Cette formation n'est pas installée dans cette version.");
-                return;
+                return null;
+        }
+    }
+
+    /**
+     * Ouvre la formation. L'écran reçoit « tranche_level » (1, 2 ou 3 ; 3 = tout débloqué) :
+     * Tranches.unlockedCourses(nombreDeCours, niveau) donne le nombre de cours accessibles.
+     */
+    private void openFormation(String trainingId) {
+        final Intent target = formationIntent(trainingId);
+        if (target == null) {
+            toast("Cette formation n'est pas installée dans cette version.");
+            return;
         }
         io.execute(() -> {
             try {
-                boolean paid = api.hasTrainingAccess(trainingId);
+                final int level = ANDROID_TRAINING_ID.equals(trainingId)
+                        ? api.trainingLevel() : (api.hasTrainingAccess(trainingId) ? Tranches.COUNT : 0);
                 main.post(() -> {
-                    if (!paid) {
+                    if (level <= 0) {
                         toast("La formation reste verrouillée jusqu'à la confirmation du paiement.");
                         showTrainings();
                         return;
                     }
-                    startActivity(target);
+                    startActivity(target.putExtra("tranche_level", level));
                 });
             } catch (Exception e) {
                 main.post(() -> toast("Impossible de vérifier l'accès : " + errMsg(e)));
@@ -1173,7 +1477,7 @@ public class MainActivity extends Activity {
 
         View build() {
             box.addView(k.text(str(training, "title"), 19, Kit.TEXT, true));
-            box.addView(k.text("Prix de la formation : " +
+            box.addView(k.text((Tranches.isTrancheId(str(training, "id")) ? "Montant de la tranche : " : "Prix de la formation : ") +
                     formatTrainingPrice(training.optDouble("amount"), str(training, "currency")),
                     15, Kit.RED, true), k.top(6));
             box.addView(k.sectionLabel("Pays du numéro qui paie"), k.top(18));
@@ -2499,12 +2803,16 @@ public class MainActivity extends Activity {
     }
 
     private void pickImage(Consumer<Uri> cb) {
+        pickImage("Choisir la capture d'écran", cb);
+    }
+
+    private void pickImage(String titre, Consumer<Uri> cb) {
         onImagePicked = cb;
         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
         i.setType("image/*");
         i.addCategory(Intent.CATEGORY_OPENABLE);
         try {
-            startActivityForResult(Intent.createChooser(i, "Choisir la capture d'écran"), REQ_IMAGE);
+            startActivityForResult(Intent.createChooser(i, titre), REQ_IMAGE);
         } catch (ActivityNotFoundException e) {
             toast("Aucune application pour choisir une image.");
         }
@@ -2960,12 +3268,17 @@ public class MainActivity extends Activity {
                                 status.loading("Paiement confirmé. Vérification de votre accès…");
                                 io.execute(() -> {
                                     try {
-                                        boolean access = api.hasTrainingAccess(trainingId);
+                                        final int need = Math.max(1, Tranches.numberOf(trainingId));
+                                        final int level = Tranches.isTrancheId(trainingId) || ANDROID_TRAINING_ID.equals(trainingId)
+                                                ? api.trainingLevel() : (api.hasTrainingAccess(trainingId) ? Tranches.COUNT : 0);
                                         main.post(() -> {
                                             k.busy(go, false);
-                                            if (access) {
-                                                status.ok("Paiement confirmé : la formation est débloquée.");
-                                                startActivity(new Intent(MainActivity.this, FormationActivity.class));
+                                            if (level >= need) {
+                                                status.ok(Tranches.isTrancheId(trainingId)
+                                                        ? "Tranche " + need + "/3 confirmée : " + unlockLabel(level) + " débloqués."
+                                                        : "Paiement confirmé : la formation est débloquée.");
+                                                Intent target = formationIntent(trainingId);
+                                                if (target != null) startActivity(target.putExtra("tranche_level", level));
                                             } else {
                                                 status.warn("Paiement confirmé, mais l'accès n'est pas encore synchronisé. Actualisez les formations sans repayer.");
                                             }
@@ -3431,7 +3744,7 @@ public class MainActivity extends Activity {
         } else {
             TextView block = k.outlineButton("Bloquer ce compte", Kit.RED);
             block.setOnClickListener(v -> confirmSheet("Bloquer ce compte ?",
-                    str(u, "email") + " ne pourra plus utiliser Kouamépay (paiements, formations, service client) "
+                    str(u, "email") + " ne pourra plus utiliser l'application (paiements, formations, service client) "
                             + "jusqu'à ce que vous le débloquiez.", "Bloquer", Kit.RED, () -> {
                         io.execute(() -> {
                             try {
@@ -3455,8 +3768,42 @@ public class MainActivity extends Activity {
         final String name = (str(u, "first_name") + " " + str(u, "last_name")).trim();
         LinearLayout card = k.card();
         card.setPadding(k.dp(14), k.dp(14), k.dp(14), k.dp(14));
-        card.addView(k.text(name.isEmpty() ? str(u, "email") : name, 15, Kit.TEXT, true));
-        card.addView(k.text(str(u, "email") + "\nInscrit le " + when(str(u, "created_at")), 12.5f, Kit.MUTED, false), k.top(4));
+        LinearLayout identite = k.hbox();
+        identite.setGravity(Gravity.CENTER_VERTICAL);
+        final ImageView photo = new ImageView(this);
+        photo.setBackground(k.box(Kit.PRIMARY_SOFT, 0, 48));
+        identite.addView(photo, k.size(96, 96));
+        LinearLayout textes = k.vbox();
+        textes.addView(k.text(name.isEmpty() ? str(u, "email") : name, 15, Kit.TEXT, true));
+        textes.addView(k.text(str(u, "email") + "\nInscrit le " + when(str(u, "created_at")), 12.5f, Kit.MUTED, false), k.top(4));
+        final TextView photoNote = k.text("Chargement de la photo…", 12, Kit.MUTED, false);
+        textes.addView(photoNote, k.top(4));
+        LinearLayout.LayoutParams tp = k.weight(1);
+        tp.leftMargin = k.dp(12);
+        identite.addView(textes, tp);
+        card.addView(identite);
+        io.execute(() -> {
+            try {
+                final String b64 = api.signupPhoto(id);
+                if (b64.isEmpty()) {
+                    main.post(() -> photoNote.setText("Aucune photo envoyée."));
+                    return;
+                }
+                byte[] raw = Base64.decode(b64, Base64.DEFAULT);
+                Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+                if (bmp == null) {
+                    main.post(() -> photoNote.setText("Photo illisible."));
+                    return;
+                }
+                final Bitmap rond = roundBitmap(bmp, k.dp(192));
+                main.post(() -> {
+                    photo.setImageBitmap(rond);
+                    photoNote.setText("Photo supprimée du serveur après votre décision.");
+                });
+            } catch (Exception e) {
+                main.post(() -> photoNote.setText("Photo indisponible."));
+            }
+        });
         LinearLayout row = k.hbox();
         final TextView no = k.outlineButton("Refuser", Kit.RED);
         final TextView yes = k.button("Valider", Kit.PRIMARY, Color.WHITE);
@@ -3483,7 +3830,7 @@ public class MainActivity extends Activity {
             });
         });
         no.setOnClickListener(v -> confirmSheet("Refuser cette inscription ?",
-                "Le compte " + str(u, "email") + " n'aura pas accès à Kouamépay.", "Refuser", Kit.RED, () -> {
+                "Le compte " + str(u, "email") + " n'aura pas accès à l'application.", "Refuser", Kit.RED, () -> {
                     io.execute(() -> {
                         try {
                             api.userReject(id);
@@ -3788,7 +4135,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ service client
 
     private static final String SUPPORT_GREETING =
-            "Bonjour ! Je suis l'assistant Kouamépay. Décrivez votre problème, je vous réponds tout de suite. "
+            "Bonjour ! Je suis l'assistant de l'application. Décrivez votre problème, je vous réponds tout de suite. "
                     + "Si je ne trouve pas la solution, l'administrateur prendra le relais.";
 
     private String supportTarget = null;   // admin : client dont la conversation est ouverte
