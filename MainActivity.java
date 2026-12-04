@@ -1,6 +1,7 @@
 package bj.sebpay.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
@@ -1214,6 +1215,71 @@ public class MainActivity extends Activity {
         return row;
     }
 
+    // ── Captures d'écran des cours (administrateur) : titre + image, rangées automatiquement dans la bonne section ──
+
+    private void ajouterCaptureCours() {
+        final EditText champ = k.field("Ex : Créer un dépôt GitHub", InputType.TYPE_CLASS_TEXT);
+        new AlertDialog.Builder(this)
+                .setTitle("Titre de la capture")
+                .setMessage("L'application cherche la partie du cours qui correspond à ce titre et y place la capture.")
+                .setView(champ)
+                .setNegativeButton("Annuler", null)
+                .setPositiveButton("Choisir l'image", (dlg, which) -> {
+                    final String t = champ.getText().toString().trim();
+                    if (t.length() < 3) {
+                        toast("Écrivez un titre (3 lettres au moins).");
+                        return;
+                    }
+                    pickImage("Choisir la capture d'écran", uri -> traiterCaptureCours(t, uri));
+                })
+                .show();
+    }
+
+    private void traiterCaptureCours(final String titreCapture, final Uri uri) {
+        toast("Préparation de la capture…");
+        io.execute(() -> {
+            try {
+                final String b64 = encodeImage(uri);
+                final List<Classeur.Choix> choix = Classeur.chercher(titreCapture);
+                main.post(() -> deciderCaptureCours(titreCapture, b64, choix));
+            } catch (Exception e) {
+                main.post(() -> toast(errMsg(e)));
+            }
+        });
+    }
+
+    private void deciderCaptureCours(final String titreCapture, final String b64, final List<Classeur.Choix> choix) {
+        if (choix.isEmpty()) {
+            toast("Aucune partie du cours ne correspond à ce titre. Essayez avec d'autres mots.");
+            return;
+        }
+        if (Classeur.sur(choix)) {
+            envoyerCaptureCours(titreCapture, b64, choix.get(0));
+            return;
+        }
+        String[] noms = new String[choix.size()];
+        for (int i = 0; i < noms.length; i++) noms[i] = choix.get(i).libelle();
+        new AlertDialog.Builder(this)
+                .setTitle("Où placer cette capture ?")
+                .setItems(noms, (dlg, which) -> envoyerCaptureCours(titreCapture, b64, choix.get(which)))
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void envoyerCaptureCours(final String titreCapture, final String b64, final Classeur.Choix ch) {
+        io.execute(() -> {
+            try {
+                api.addFormationCapture(ch.titreSection, titreCapture, b64);
+                main.post(() -> {
+                    Schema.rafraichir(this, ch.titreSection);
+                    toast("Capture ajoutée dans : " + ch.libelle());
+                });
+            } catch (Exception e) {
+                main.post(() -> toast(errMsg(e)));
+            }
+        });
+    }
+
     private View trainingCard(final JSONObject training) {
         LinearLayout card = k.card();
         card.setPadding(k.dp(16), k.dp(16), k.dp(16), k.dp(16));
@@ -1236,6 +1302,12 @@ public class MainActivity extends Activity {
             card.addView(currency, k.top(8));
             TextView save = k.button("Enregistrer le prix", Kit.PRIMARY, Color.WHITE);
             card.addView(save, k.top(10));
+            if (isMainTraining(training)) {
+                // Administrateur : ajouter une capture d'écran (avec son titre) aux cours
+                TextView capture = k.button("📷 Ajouter une capture d'écran aux cours", Kit.TEXT, Color.WHITE);
+                capture.setOnClickListener(v -> ajouterCaptureCours());
+                card.addView(capture, k.top(10));
+            }
             final String trainingId = str(training, "id");
             save.setOnClickListener(v -> {
                 String raw = amount.getText().toString().trim().replace(',', '.');
