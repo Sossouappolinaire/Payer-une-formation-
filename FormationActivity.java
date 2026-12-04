@@ -17,6 +17,8 @@ import android.widget.Toast;
 public class FormationActivity extends Activity {
     private boolean accessReady;
     private boolean checkingAccess;
+    /** Niveau d'accès payé : 1 ou 2 = paiement par tranches en cours, 3 = tout. */
+    private int niveau = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -37,14 +39,18 @@ public class FormationActivity extends Activity {
         attente.setGravity(Gravity.CENTER);
         setContentView(attente);
         new Thread(() -> {
-            boolean payee = false;
+            int niv = 0;
             String erreur = null;
             try {
-                payee = new Api(this).hasTrainingAccess("android_programming");
+                Api api = new Api(this);
+                // Niveau d'après les tranches payées (la tranche 1 suffit pour ouvrir les premiers cours)
+                niv = api.trainingLevel();
+                if (niv <= 0 && api.hasTrainingAccess("android_programming")) niv = Tranches.COUNT;
             } catch (Exception e) {
                 erreur = "Impossible de vérifier l'accès. Vérifiez votre connexion puis réessayez.";
             }
-            final boolean autorisee = payee;
+            final int niveauPaye = niv;
+            final boolean autorisee = niv > 0;
             final String message = erreur;
             runOnUiThread(() -> {
                 checkingAccess = false;
@@ -56,6 +62,7 @@ public class FormationActivity extends Activity {
                     finish();
                     return;
                 }
+                niveau = niveauPaye;
                 if (!accessReady) Modules.toucherSerie(this);
                 accessReady = true;
                 afficherAccueil();
@@ -107,8 +114,10 @@ public class FormationActivity extends Activity {
 
     private void ajouterBoutonCours(LinearLayout root, final int index) {
         Button bouton = new Button(this);
-        boolean ouvert = Modules.debloque(this, index);
-        String etat = Modules.estFini(this, index) ? "✓ Terminé"
+        boolean paye = index < Tranches.unlockedCourses(Modules.TITRES.length, niveau);
+        boolean ouvert = paye && Modules.debloque(this, index);
+        String etat = !paye ? "🔒 Payez la tranche suivante pour ouvrir ce cours"
+                : Modules.estFini(this, index) ? "✓ Terminé"
                 : ouvert ? "Ouvrir le cours"
                 : "🔒 Verrouillé : réussissez l'évaluation du jour " + index;
         bouton.setText((ouvert ? Modules.ICONES[index] : "🔒") + "  Cours " + (index + 1) + " · "
@@ -129,6 +138,13 @@ public class FormationActivity extends Activity {
     }
 
     private void ouvrirModule(int module) {
+        boolean paye = module == Modules.EXAMEN ? niveau >= Tranches.COUNT
+                : module >= Modules.TITRES.length || module < Tranches.unlockedCourses(Modules.TITRES.length, niveau);
+        if (!paye) {
+            Toast.makeText(this, "Ce cours s'ouvre après le paiement de la tranche suivante.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         if (!Modules.debloque(this, module)) {
             String message = module == Modules.EXAMEN
                     ? "Terminez les cours et réussissez l'évaluation du dernier jour pour ouvrir l'examen."
