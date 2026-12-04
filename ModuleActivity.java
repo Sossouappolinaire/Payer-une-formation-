@@ -1,7 +1,10 @@
 package bj.sebpay.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -10,6 +13,7 @@ import android.speech.tts.UtteranceProgressListener;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -18,6 +22,7 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /** Écran d'un jour de formation : cours détaillé + lecteur audio en français (synthèse vocale du téléphone). */
 public class ModuleActivity extends Activity {
@@ -99,6 +104,12 @@ public class ModuleActivity extends Activity {
         retour.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 12), Ui.dp(this, 12));
         retour.setOnClickListener(v -> finish());
         root.addView(retour);
+
+        // Administrateur : ajouter une capture avec son titre ; l'app la range dans la bonne section
+        Button captureAdmin = Ui.pill(this, "📷 Ajouter une capture (administrateur)", Ui.VERT_FONCE,
+                Color.WHITE, v -> ajouterCapture());
+        Schema.adminVisible(captureAdmin);
+        root.addView(captureAdmin);
 
         // En-tête coloré de l'unité
         LinearLayout head = Ui.card(this, couleurUnite);
@@ -326,6 +337,121 @@ public class ModuleActivity extends Activity {
     protected void onResume() {
         super.onResume();
         majBas();
+        verifierAdmin();
+    }
+
+    // ── Captures d'écran : l'administrateur ajoute des images aux sections ──
+    private static final int REQ_IMAGE = 4201;
+    private static boolean verifAdmin = false;
+    private Consumer<Uri> imageChoisie;
+
+    /** Demande au serveur si le compte est administrateur (une seule fois), puis montre les boutons d'ajout. */
+    private void verifierAdmin() {
+        if (Schema.estAdmin != null || verifAdmin) return;
+        verifAdmin = true;
+        new Thread(() -> {
+            boolean admin = false;
+            try {
+                admin = "admin".equals(new Api(this).me());
+            } catch (Exception ignore) {
+                // pas connecté : simple lecteur
+            }
+            final boolean a = admin;
+            verifAdmin = false;
+            runOnUiThread(() -> Schema.afficherAdmin(a));
+        }).start();
+    }
+
+    /** 1) l'administrateur écrit le titre, 2) choisit l'image, 3) l'app trouve la section et l'y ajoute. */
+    private void ajouterCapture() {
+        final EditText champ = new EditText(this);
+        champ.setHint("Ex : Créer un dépôt GitHub");
+        champ.setSingleLine(true);
+        new AlertDialog.Builder(this)
+                .setTitle("Titre de la capture")
+                .setMessage("L'application cherche la partie du cours qui correspond à ce titre et y place la capture.")
+                .setView(champ)
+                .setNegativeButton("Annuler", null)
+                .setPositiveButton("Choisir l'image", (d, w) -> {
+                    final String t = champ.getText().toString().trim();
+                    if (t.length() < 3) {
+                        Toast.makeText(this, "Écrivez un titre (3 lettres au moins).", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    choisirImage(uri -> traiterCapture(t, uri));
+                })
+                .show();
+    }
+
+    private void traiterCapture(final String titreCapture, final Uri uri) {
+        Toast.makeText(this, "Préparation de la capture…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                final String b64 = Photo.encoder(getContentResolver(), uri);
+                final List<Classeur.Choix> choix = Classeur.chercher(titreCapture);
+                runOnUiThread(() -> decider(titreCapture, b64, choix));
+            } catch (Exception e) {
+                final String msg = e.getMessage();
+                runOnUiThread(() -> Toast.makeText(this, "Échec : " + msg, Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private void decider(final String titreCapture, final String b64, final List<Classeur.Choix> choix) {
+        if (choix.isEmpty()) {
+            Toast.makeText(this, "Aucune partie du cours ne correspond à ce titre. Essayez avec d'autres mots.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (Classeur.sur(choix)) {
+            envoyerCapture(titreCapture, b64, choix.get(0));
+            return;
+        }
+        // Plusieurs possibilités : l'administrateur choisit
+        String[] noms = new String[choix.size()];
+        for (int i = 0; i < noms.length; i++) noms[i] = choix.get(i).libelle();
+        new AlertDialog.Builder(this)
+                .setTitle("Où placer cette capture ?")
+                .setItems(noms, (d, w) -> envoyerCapture(titreCapture, b64, choix.get(w)))
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void envoyerCapture(final String titreCapture, final String b64, final Classeur.Choix ch) {
+        new Thread(() -> {
+            try {
+                new Api(this).addFormationCapture(ch.titreSection, titreCapture, b64);
+                runOnUiThread(() -> {
+                    Schema.rafraichir(this, ch.titreSection);
+                    Toast.makeText(this, "Capture ajoutée dans : " + ch.libelle(), Toast.LENGTH_LONG).show();
+                });
+            } catch (Exception e) {
+                final String msg = e.getMessage();
+                runOnUiThread(() -> Toast.makeText(this, "Échec : " + msg, Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    void choisirImage(Consumer<Uri> cb) {
+        imageChoisie = cb;
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.setType("image/*");
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        try {
+            startActivityForResult(Intent.createChooser(i, "Choisir la capture d'écran"), REQ_IMAGE);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Aucune application pour choisir une image.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_IMAGE && res == RESULT_OK && data != null && data.getData() != null && imageChoisie != null) {
+            Consumer<Uri> cb = imageChoisie;
+            imageChoisie = null;
+            cb.accept(data.getData());
+        }
     }
 
     private void terminerSection(int s) {
@@ -517,6 +643,7 @@ public class ModuleActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        Schema.reset();
         if (tts != null) {
             tts.stop();
             tts.shutdown();

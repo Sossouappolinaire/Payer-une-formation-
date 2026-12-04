@@ -416,6 +416,32 @@ class Api {
         }
     }
 
+    // ---------------------------------------------------------------- Captures des cours (ajoutées par l'administrateur)
+
+    /** Captures d'une section : tableau d'objets {id, titre, photo (JPEG base64)}, de la plus ancienne à la plus récente. */
+    JSONArray formationCaptures(String section) throws Exception {
+        String q = java.net.URLEncoder.encode(section, "UTF-8");
+        Res r = http("GET", Config.SUPABASE_URL + "/rest/v1/formation_captures?select=id,titre,photo&section=eq."
+                + q + "&order=created_at.asc", null, accessToken());
+        if (r.code >= 400) throw new ApiException("Captures indisponibles (" + r.code + ").");
+        return new JSONArray(r.text);
+    }
+
+    /** Administrateur : ajoute une capture (avec son titre) à une section. */
+    void addFormationCapture(String section, String titre, String base64Jpeg) throws Exception {
+        JSONObject b = new JSONObject().put("section", section).put("titre", titre).put("photo", base64Jpeg);
+        Res r = httpPrefer("POST", Config.SUPABASE_URL + "/rest/v1/formation_captures",
+                b.toString(), accessToken(), "return=minimal");
+        if (r.code >= 400) throw new ApiException("Envoi de la capture impossible (" + r.code + ").");
+    }
+
+    /** Administrateur : retire une capture. */
+    void deleteFormationCapture(long id) throws Exception {
+        Res r = http("DELETE", Config.SUPABASE_URL + "/rest/v1/formation_captures?id=eq." + id,
+                null, accessToken());
+        if (r.code >= 400) throw new ApiException("Suppression impossible (" + r.code + ").");
+    }
+
     // ---------------------------------------------------------------- Formations payantes
 
     JSONArray trainingCatalog() throws Exception {

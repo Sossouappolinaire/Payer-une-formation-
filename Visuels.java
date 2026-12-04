@@ -15,6 +15,7 @@ final class Visuels {
     private static final Map<String, String> ETAPES = new HashMap<>();
     private static final Map<String, String> VIDEOS = new HashMap<>();
     private static final Map<String, String> RECHERCHES = new HashMap<>();
+    private static final Map<String, String> IMAGES = new HashMap<>();
 
     static {
         // ── Jour 1 à 3 : introduction, GitHub, dépôt ──
@@ -106,6 +107,7 @@ final class Visuels {
         r("Préparer une table Supabase avec Claude", "créer une table Supabase avec Claude SQL");
         r("Démarrer un projet Supabase", "Supabase créer une base de données projet");
 
+        // ── Vos propres images : i("Titre de la section", "https://raw.githubusercontent.com/VOUS/DEPOT/main/capture.png"); ──
         // ── Vos propres vidéos : ajoutez des lignes de ce genre ──
     }
 
@@ -115,6 +117,16 @@ final class Visuels {
 
     private static void v(String titre, String lien) {
         VIDEOS.put(titre, lien);
+    }
+
+    private static void i(String titre, String url) {
+        IMAGES.put(titre, url);
+    }
+
+    /** Adresse d'une image réelle pour la section, ou null. */
+    static String image(String titre) {
+        String u = IMAGES.get(titre);
+        return (u == null || u.isEmpty()) ? null : u;
     }
 
     private static void r(String titre, String recherche) {
