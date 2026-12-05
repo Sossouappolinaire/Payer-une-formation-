@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.view.WindowManager;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.view.Gravity;
@@ -74,7 +75,34 @@ public class ModuleActivity extends Activity {
             finish();
             return;
         }
-        construire(i);
+        // Le texte des leçons n'est pas dans l'application : on le charge d'abord auprès du serveur.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        chargerPuisConstruire(i);
+    }
+
+    private void chargerPuisConstruire(final int i) {
+        if (CoursEnLigne.dejaCharge(i)) {
+            construire(i);
+            return;
+        }
+        TextView attente = Ui.text(this, "📡 Chargement du cours…", 16, Ui.TEXTE, true);
+        attente.setGravity(Gravity.CENTER);
+        attente.setPadding(0, Ui.dp(this, 80), 0, 0);
+        setContentView(attente);
+        new Thread(() -> {
+            try {
+                CoursEnLigne.charger(this, i);
+                runOnUiThread(() -> construire(i));
+            } catch (Exception e) {
+                final String msg = e.getMessage();
+                runOnUiThread(() -> {
+                    Toast.makeText(this, "Impossible de charger ce cours : " + msg
+                            + ". Vérifiez votre connexion puis réessayez.", Toast.LENGTH_LONG).show();
+                    attente.setText("⚠️ Échec du chargement. Touchez pour réessayer.");
+                    attente.setOnClickListener(v -> chargerPuisConstruire(i));
+                });
+            }
+        }).start();
     }
 
     private void construire(int i) {

@@ -416,6 +416,16 @@ class Api {
         }
     }
 
+    // ---------------------------------------------------------------- Texte des leçons (chargé à la demande, pas embarqué dans l'APK)
+
+    /** Sections (section, titre, texte, code) d'un jour, uniquement si la tranche payée le permet. */
+    JSONArray formationCoursJour(int jour) throws Exception {
+        Res r = http("GET", Config.SUPABASE_URL + "/rest/v1/formation_cours?select=section,titre,texte,code&jour=eq."
+                + jour + "&order=section.asc", null, accessToken());
+        if (r.code >= 400) throw new ApiException("Cours indisponible (" + r.code + ").");
+        return new JSONArray(r.text);
+    }
+
     // ---------------------------------------------------------------- Captures des cours (ajoutées par l'administrateur)
 
     /** Captures d'une section : tableau d'objets {id, titre, photo (JPEG base64)}, de la plus ancienne à la plus récente. */
