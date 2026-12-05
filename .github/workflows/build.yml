@@ -36,6 +36,7 @@ jobs:
           cp ./*.java app/src/main/java/bj/sebpay/app/
           cp AndroidManifest.xml app/src/main/AndroidManifest.xml
           cp app.gradle app/build.gradle
+          cp proguard-rules.pro app/proguard-rules.pro
           cp debug.keystore app/debug.keystore
           # Icône de l'application (fichiers à la racine du dépôt, rangés ici dans res/)
           mkdir -p app/src/main/res/drawable app/src/main/res/mipmap-anydpi-v26
