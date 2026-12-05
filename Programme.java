@@ -62,8 +62,7 @@ final class Programme {
             "🧭", "🛠️", "📥", "☕", "🔁", "🎨", "🧩", "🗄️", "📋", "👆", "💾", "📦", "📲", "🔗", "🚀"
     };
 
-    /** Exemple du jour : { texte lu en audio, code ou modèle affiché }. */
-        /** Exemple du jour : texte et code chargés depuis le serveur (voir CoursEnLigne). */
+    /** Exemple du jour : texte et code chargés depuis le serveur (voir CoursEnLigne). */
     static final String[][] EXEMPLES = {
             {"", ""},
             {"", ""},
@@ -82,6 +81,27 @@ final class Programme {
             {"", ""},
     };
 
+    /** Note minimale (sur 20) pour réussir l'évaluation et passer au jour suivant. */
+    static final int MOYENNE = 18;
+
+    /** Note minimale (sur 20) pour réussir l'examen final. */
+    static final int MOYENNE_EXAMEN = 17;
+
+    // ---- Après les 15 jours : examen final et cours web accessible depuis le panneau ----
+    /** Index de l'examen final (évaluation n° 16, sans cours). */
+    static final int EXAMEN = 15;
+    /** Index du cours web « site web sur GitHub Pages » et de son quiz. */
+    static final int BONUS = 16;
+
+    static final String TITRE_EXAMEN = "Examen final";
+    static final String DETAILS_EXAMEN = "• 20 questions sur les 15 jours\n• Note sur 20, minimum " + MOYENNE_EXAMEN + "/20";
+    static final String ICONE_EXAMEN = "🎓";
+
+    static final String TITRE_BONUS = "Créer un site web et le publier sur GitHub";
+    static final String DETAILS_BONUS = "• Qu'est-ce qu'un site web ?\n• HTML et CSS\n• Créer le dépôt du site\n• Publier avec GitHub Pages\n• Quiz facultatif";
+    static final String ICONE_BONUS = "🌐";
+
+    /** Texte de la dernière section de la journée : évaluation puis annonce du lendemain. */
     static String aDemain(int jour) {
         if (jour + 1 >= TITRES.length) {
             return "C'est la fin du dernier jour. Passez l'évaluation du jour 15 : avec au moins " + MOYENNE
